@@ -12,3 +12,15 @@ class Student(Base):
     course = Column(String(100), nullable=False)
     semester = Column(Integer, nullable=False)
     academic_goal = Column(Text, nullable=True)
+    
+# -----------------------------
+# Study Material Model
+# -----------------------------
+class StudyMaterial(Base):
+    __tablename__ = "study_materials"
+
+    id = Column(Integer, primary_key=True, index=True)
+    filename = Column(String, nullable=False)
+    subject = Column(String, nullable=False)
+    path = Column(String, nullable=False)
+    pages = Column(Integer, nullable=False)
