@@ -1,17 +1,20 @@
-from statistics import mean
-
+# -----------------------------
+# Calculate Quiz Performance
+# -----------------------------
 
 def calculate_performance(results):
     """
     Calculate a student's quiz performance.
 
     Each result should contain:
+
     {
         "topic": "...",
         "correct": True/False
     }
     """
 
+    # No quiz results
     if not results:
         return {
             "total_questions": 0,
@@ -21,20 +24,35 @@ def calculate_performance(results):
             "topic_performance": {}
         }
 
+    # -----------------------------
+    # Overall Performance
+    # -----------------------------
+
     total_questions = len(results)
+
     correct_answers = sum(
-        1 for result in results if result["correct"]
+        1
+        for result in results
+        if result["correct"]
     )
-    incorrect_answers = total_questions - correct_answers
+
+    incorrect_answers = (
+        total_questions - correct_answers
+    )
 
     score_percentage = round(
         (correct_answers / total_questions) * 100,
         2
     )
 
+    # -----------------------------
+    # Topic-wise Performance
+    # -----------------------------
+
     topic_scores = {}
 
     for result in results:
+
         topic = result["topic"]
 
         if topic not in topic_scores:
@@ -47,13 +65,24 @@ def calculate_performance(results):
     topic_performance = {}
 
     for topic, scores in topic_scores.items():
-        percentage = round(mean(scores) * 100, 2)
+
+        attempted = len(scores)
+        correct = sum(scores)
+
+        percentage = round(
+            (correct / attempted) * 100,
+            2
+        )
 
         topic_performance[topic] = {
-            "attempted": len(scores),
-            "correct": sum(scores),
+            "attempted": attempted,
+            "correct": correct,
             "score_percentage": percentage
         }
+
+    # -----------------------------
+    # Final Result
+    # -----------------------------
 
     return {
         "total_questions": total_questions,

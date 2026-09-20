@@ -6,50 +6,69 @@ from rag.faiss_store import FAISSStore
 from rag.llm import generate_answer
 
 
-# -----------------------------
+# ============================================================
 # Knowledge Base Cache
-# -----------------------------
+# ============================================================
+
 knowledge_base_cache = {}
 
 
-# -----------------------------
+# ============================================================
 # Build Knowledge Base
-# -----------------------------
-def build_knowledge_base(material):
+# ============================================================
 
-    # If this PDF is already processed,
-    # return the existing FAISS store
+def build_knowledge_base(material):
+    """
+    Build a FAISS knowledge base from the selected PDF.
+
+    If the PDF has already been processed, the cached
+    FAISS store is returned instead of processing it again.
+    """
+
+    # Return cached knowledge base if available
     if material in knowledge_base_cache:
         return knowledge_base_cache[material]
 
     pdf_folder = "uploads"
 
-    # Use only the selected PDF
-    pdf_file = os.path.join(pdf_folder, material)
+    # Build path to selected PDF
+    pdf_file = os.path.join(
+        pdf_folder,
+        material
+    )
 
+    # Check whether PDF exists
     if not os.path.exists(pdf_file):
         raise ValueError(
             f"Selected study material not found: {material}"
         )
 
-    # Extract text from selected PDF
+    # ========================================================
+    # Extract Text
+    # ========================================================
+
     document = fitz.open(pdf_file)
 
-    all_text = ""
+    try:
 
-    for page in document:
-        all_text += page.get_text() + "\n"
+        all_text = ""
 
-    document.close()
+        for page in document:
+            all_text += page.get_text() + "\n"
+
+    finally:
+
+        document.close()
 
     if not all_text.strip():
         raise ValueError(
             "Selected PDF contains no readable text."
         )
 
-    # -----------------------------
-    # Create Chunks
-    # -----------------------------
+    # ========================================================
+    # Create Text Chunks
+    # ========================================================
+
     chunks = []
 
     chunk_size = 500
@@ -66,50 +85,82 @@ def build_knowledge_base(material):
         if chunk:
             chunks.append(chunk)
 
+        # Move forward while maintaining overlap
         start = end - overlap
 
-    # -----------------------------
+    if not chunks:
+        raise ValueError(
+            "No usable text chunks were created from the PDF."
+        )
+
+    # ========================================================
     # Create Embeddings
-    # -----------------------------
+    # ========================================================
+
     embeddings = create_embeddings(chunks)
 
-    # -----------------------------
+    # ========================================================
     # Create FAISS Store
-    # -----------------------------
-    store = FAISSStore(embeddings.shape[1])
+    # ========================================================
+
+    store = FAISSStore(
+        embeddings.shape[1]
+    )
 
     store.add_embeddings(
         embeddings,
         chunks
     )
 
-    # Save store in cache
+    # ========================================================
+    # Save in Cache
+    # ========================================================
+
     knowledge_base_cache[material] = store
 
     return store
 
 
-# -----------------------------
+# ============================================================
 # Ask Question
-# -----------------------------
+# ============================================================
+
 def ask_question(store, question):
+    """
+    Search the FAISS knowledge base for relevant content
+    and generate an answer using the LLM.
+    """
 
-    # Create embedding for user's question
-    query_embedding = create_embeddings([question])
+    # ========================================================
+    # Create Question Embedding
+    # ========================================================
 
-    # Search relevant chunks
+    query_embedding = create_embeddings(
+        [question]
+    )
+
+    # ========================================================
+    # Search Relevant Chunks
+    # ========================================================
+
     results = store.search(
         query_embedding,
         top_k=3
     )
 
-    # Combine retrieved chunks
+    # ========================================================
+    # Build Context
+    # ========================================================
+
     context = "\n\n".join(
         result["text"]
         for result in results
     )
 
-    # Generate answer using LLM
+    # ========================================================
+    # Generate AI Answer
+    # ========================================================
+
     answer = generate_answer(
         question,
         context

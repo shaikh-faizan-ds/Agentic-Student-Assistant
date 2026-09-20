@@ -3,6 +3,10 @@
 # -----------------------------
 
 def detect_weak_concepts(results):
+    """
+    Identify questions that the student
+    answered incorrectly.
+    """
 
     weak_concepts = []
 
