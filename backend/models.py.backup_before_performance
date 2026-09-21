@@ -1,0 +1,55 @@
+import json
+
+from sqlalchemy import Column, Integer, String, Text
+from backend.database import Base
+
+
+class Student(Base):
+    __tablename__ = "students"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100), nullable=False)
+    email = Column(String(150), unique=True, nullable=False, index=True)
+    password_hash = Column(String(255), nullable=True)
+    course = Column(String(100), nullable=False)
+    branch = Column(String(150), nullable=True)
+    year = Column(Integer, nullable=True)
+    semester = Column(Integer, nullable=False)
+    subjects = Column(Text, nullable=True)
+    academic_goal = Column(Text, nullable=True)
+
+    def get_subjects(self):
+        if not self.subjects:
+            return []
+        try:
+            return json.loads(self.subjects)
+        except (json.JSONDecodeError, TypeError):
+            return []
+
+
+class StudyMaterial(Base):
+    __tablename__ = "study_materials"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    # Every uploaded PDF belongs to a student.
+    student_id = Column(Integer, nullable=True, index=True)
+
+    filename = Column(String(255), nullable=False)
+    subject = Column(String(150), nullable=False)
+    path = Column(String(500), nullable=False)
+    pages = Column(Integer, nullable=False)
+
+
+class QuestionHistory(Base):
+    __tablename__ = "question_history"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    # Every question belongs to the student who asked it.
+    student_id = Column(Integer, nullable=True, index=True)
+
+    question = Column(Text, nullable=False)
+    answer = Column(Text, nullable=False)
+    material = Column(String(255), nullable=True)
+    created_at = Column(String, nullable=False)
