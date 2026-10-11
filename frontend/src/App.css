@@ -1,9 +1,17 @@
 /* ============================================================
-   GLOBAL APP
+   GLOBAL APP & MODERN SAAS SIDEBAR LAYOUT
 ============================================================ */
 
 * {
   box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #f8fafc;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: #1e293b;
 }
 
 .app {
@@ -11,8 +19,381 @@
   color: #172554;
 }
 
+.app-layout {
+  display: flex;
+  min-height: 100vh;
+  background: #f8fafc;
+}
+
 /* ============================================================
-   HEADER
+   FIXED SIDEBAR (DESKTOP)
+============================================================ */
+
+.app-sidebar {
+  width: 260px;
+  min-width: 260px;
+  background: #ffffff;
+  border-right: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 100;
+  transition: transform 0.25s ease-in-out;
+  box-shadow: 2px 0 12px rgba(15, 23, 42, 0.03);
+}
+
+.sidebar-brand {
+  padding: 22px 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.brand-logo-badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+}
+
+.brand-text h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.3px;
+}
+
+.brand-text span {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.sidebar-student-card {
+  margin: 16px 16px 8px;
+  padding: 12px 14px;
+  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.student-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #4f46e5;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.student-info {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.student-info strong {
+  font-size: 13px;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.student-info span {
+  font-size: 11px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-menu {
+  flex: 1;
+  padding: 10px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sidebar-nav-group-title {
+  padding: 10px 10px 4px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #94a3b8;
+  letter-spacing: 0.05em;
+}
+
+.sidebar-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: #475569;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+  width: 100%;
+}
+
+.sidebar-nav-item:hover {
+  background: #f1f5f9;
+  color: #1e293b;
+  transform: translateX(2px);
+}
+
+.sidebar-nav-item.active {
+  background: #eef2ff;
+  color: #4338ca;
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 #4f46e5;
+}
+
+.sidebar-nav-item.logout-item {
+  color: #dc2626;
+  margin-top: 4px;
+}
+
+.sidebar-nav-item.logout-item:hover {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.sidebar-footer {
+  padding: 14px 20px;
+  border-top: 1px solid #f1f5f9;
+  text-align: center;
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+/* ============================================================
+   MAIN WRAPPER & DESKTOP TOP BAR
+============================================================ */
+
+.app-main-wrapper {
+  flex: 1;
+  margin-left: 260px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-width: 0;
+  background: #f8fafc;
+}
+
+.desktop-top-bar {
+  height: 70px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 0 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+
+.current-section-heading {
+  display: flex;
+  flex-direction: column;
+}
+
+.current-section-heading .breadcrumb {
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.current-section-heading h3 {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.3px;
+}
+
+.desktop-user-profile-widget {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.badge-active-sub {
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge-active-sub strong {
+  color: #4338ca;
+  font-weight: 700;
+}
+
+.top-user-pill {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 12px 5px 6px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 24px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.top-user-pill:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.pill-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #4f46e5;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.pill-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+/* Main Content Container */
+.content-container {
+  padding: 30px 32px 50px;
+  max-width: 1300px;
+  width: 100%;
+  margin: 0;
+}
+
+/* ============================================================
+   MOBILE HEADER & RESPONSIVENESS
+============================================================ */
+
+.mobile-header {
+  display: none;
+  height: 60px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 0 16px;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 90;
+}
+
+.mobile-menu-toggle {
+  background: transparent;
+  border: none;
+  padding: 8px;
+  cursor: pointer;
+  color: #334155;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mobile-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.mobile-user-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: #4338ca;
+  background: #eef2ff;
+  padding: 4px 10px;
+  border-radius: 12px;
+}
+
+.sidebar-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  z-index: 95;
+}
+
+@media (max-width: 900px) {
+  .app-sidebar {
+    transform: translateX(-100%);
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.15);
+  }
+
+  .app-sidebar.open {
+    transform: translateX(0);
+  }
+
+  .app-main-wrapper {
+    margin-left: 0;
+  }
+
+  .mobile-header {
+    display: flex;
+  }
+
+  .sidebar-backdrop {
+    display: block;
+  }
+
+  .desktop-top-bar {
+    display: none;
+  }
+
+  .content-container {
+    padding: 20px 16px 40px;
+  }
+}
+
+/* ============================================================
+   ORIGINAL APP HEADER (PRESERVED FOR LOGIN/PROFILE FLOW)
 ============================================================ */
 
 .app-header {
@@ -22,7 +403,6 @@
     #6366f1 45%,
     #8b5cf6 100%
   );
-
   color: white;
   padding: 30px 30px 38px;
   box-shadow: 0 10px 30px rgba(79, 70, 229, 0.18);
@@ -31,124 +411,11 @@
 .header-content {
   max-width: 1180px;
   margin: 0 auto;
-
   display: flex;
   justify-content: center;
   align-items: center;
-
   gap: 16px;
   text-align: left;
-}
-
-.brand-icon {
-  width: 58px;
-  height: 58px;
-
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  background: rgba(255, 255, 255, 0.15);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-
-  border-radius: 18px;
-
-  font-size: 30px;
-
-  backdrop-filter: blur(10px);
-}
-
-.app-header h1 {
-  margin: 0;
-  color: white;
-
-  font-size: 34px;
-  font-weight: 750;
-  letter-spacing: -0.8px;
-}
-
-.app-header p {
-  margin: 5px 0 0;
-
-  color: rgba(255, 255, 255, 0.88);
-
-  font-size: 15px;
-}
-
-/* ============================================================
-   NAVIGATION
-============================================================ */
-
-.main-navigation {
-  width: min(1120px, calc(100% - 40px));
-
-  margin: -18px auto 30px;
-
-  padding: 8px;
-
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 5px;
-
-  background: rgba(255, 255, 255, 0.97);
-
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-
-  box-shadow:
-    0 10px 30px rgba(15, 23, 42, 0.08);
-
-  position: relative;
-  z-index: 10;
-}
-
-.nav-button {
-  margin: 0;
-
-  padding: 11px 18px;
-
-  border: none;
-  border-radius: 10px;
-
-  background: transparent;
-
-  color: #334155;
-
-  font-size: 14px;
-  font-weight: 650;
-
-  cursor: pointer;
-
-  transition:
-    background 0.2s ease,
-    color 0.2s ease,
-    transform 0.2s ease;
-}
-
-.nav-button:hover {
-  background: #eef2ff;
-  color: #4338ca;
-  transform: translateY(-1px);
-}
-
-.nav-button.active {
-  background: #eef2ff;
-  color: #3730a3;
-
-  box-shadow: inset 0 0 0 1px #dbeafe;
-}
-
-/* ============================================================
-   MAIN
-============================================================ */
-
-main {
-  width: min(1180px, calc(100% - 40px));
-
-  margin: 0 auto;
-
-  padding-bottom: 50px;
 }
 
 /* ============================================================

@@ -1,4 +1,21 @@
 import { useEffect, useState } from "react";
+import {
+  LayoutDashboard,
+  BookOpen,
+  Bot,
+  FileSearch,
+  CheckSquare,
+  BarChart3,
+  AlertTriangle,
+  CalendarDays,
+  Target,
+  User,
+  LogOut,
+  Menu,
+  X,
+  History,
+  GraduationCap
+} from "lucide-react";
 import "./App.css";
 
 const API = "http://127.0.0.1:8000";
@@ -54,6 +71,7 @@ const activeSubjectStyles = (
 
 function App() {
   const [activeSection, setActiveSection] = useState("dashboard");
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   // ============================================================
   // Centralized Authenticated Fetch Helper
@@ -1983,90 +2001,69 @@ useEffect(() => {
   };
 
   // ============================================================
-  // Dashboard
+  // Dashboard Overview
   // ============================================================
 
-  const renderDashboard = () => (
-    <>
-      <section className="dashboard-welcome card">
-        <h2>🏠 Student Dashboard</h2>
-        <p>Welcome to your personalized AI-powered learning assistant.</p>
+  const renderDashboard = () => {
+    const todayStr = new Date().toISOString().split("T")[0];
+    const upcomingExamsCount = exams.filter((e) => e.exam_date >= todayStr).length;
+    const completedTasksCount = studyPlan?.tasks?.filter((t) => t.completed).length || 0;
+    const totalTasksCount = studyPlan?.tasks?.length || 0;
 
-        <div className="dashboard-grid">
-          <div
-            className="dashboard-card study-card"
-            onClick={() => setActiveSection("study")}
-          >
-            <div className="dashboard-icon">📚</div>
-            <div className="card-number">01</div>
-            <h3>Study Material</h3>
-            <p>Upload and learn from your study PDFs.</p>
-            <span className="card-action">Open Materials →</span>
+    return (
+      <div className="dashboard-content-wrapper">
+        <section className="dashboard-welcome card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
+            <div>
+              <span className="section-label">STUDENT OVERVIEW</span>
+              <h2>Welcome back, {student.name}! 👋</h2>
+              <p style={{ margin: "4px 0 0", color: "#64748b" }}>
+                Course: <strong>{student.course || "Not set"}</strong> &bull; Branch: <strong>{student.branch || "Not set"}</strong> &bull; Semester: <strong>{student.semester || "Not set"}</strong>
+              </p>
+            </div>
+            <button
+              className="secondary-button"
+              onClick={() => setActiveSection("profile")}
+              style={{ padding: "8px 16px", fontSize: "13px" }}
+            >
+              <User size={15} style={{ marginRight: "6px", verticalAlign: "middle" }} />
+              Edit Profile
+            </button>
           </div>
 
-          <div
-            className="dashboard-card quiz-card"
-            onClick={() => setActiveSection("quiz")}
-          >
-            <div className="dashboard-icon">📝</div>
-            <div className="card-number">02</div>
-            <h3>Quiz</h3>
-            <p>Test your knowledge with AI-generated questions.</p>
-            <span className="card-action">Start Quiz →</span>
-          </div>
-
-          <div
-            className="dashboard-card performance-card"
-            onClick={() => setActiveSection("performance")}
-          >
-            <div className="dashboard-icon">📊</div>
-            <div className="card-number">03</div>
-            <h3>Performance</h3>
-            <p>Track your learning performance and weak areas.</p>
-            <span className="card-action">View Progress →</span>
-          </div>
-
-          <div
-            className="dashboard-card history-card"
-            onClick={() => setActiveSection("history")}
-          >
-            <div className="dashboard-icon">📖</div>
-            <div className="card-number">04</div>
-            <h3>Question History</h3>
-            <p>Review your previous AI questions and answers.</p>
-            <span className="card-action">View History →</span>
-          </div>
-
-          <div
-            className="dashboard-card"
-            style={{ borderLeft: "4px solid #ef4444" }}
-            onClick={() => setActiveSection("mistakes")}
-          >
-            <div className="dashboard-icon">❌</div>
-            <div className="card-number">05</div>
-            <h3>My Mistakes</h3>
-            <p>Track missed questions and target weak areas.</p>
-            <span className="card-action">Review Mistakes →</span>
-          </div>
-        </div>
-      </section>
-
-      {/* ============================================================
-          Exam Timetable Section
-          ============================================================ */}
-      <section className="dashboard-section card" style={{ marginTop: "24px" }}>
-        <div className="section-heading">
-          <div>
-            <span className="section-label">ACADEMIC TIMETABLE</span>
-            <h2>📅 Exam Timetable</h2>
-            <p>Manage your upcoming exams and monitor your revision countdown.</p>
-          </div>
-        </div>
-
-        {/* Next Exam Summary Banner */}
-        {nextExam ? (
+          {/* Quick Metrics Bar */}
           <div
             style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+              gap: "14px",
+              marginTop: "22px",
+            }}
+          >
+            <div style={{ padding: "14px 18px", background: "#f8fafc", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
+              <span style={{ fontSize: "12px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Study Materials</span>
+              <div style={{ fontSize: "24px", fontWeight: 800, color: "#1e293b", marginTop: "4px" }}>{materials.length}</div>
+            </div>
+            <div style={{ padding: "14px 18px", background: "#f8fafc", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
+              <span style={{ fontSize: "12px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Quiz Attempts</span>
+              <div style={{ fontSize: "24px", fontWeight: 800, color: "#4338ca", marginTop: "4px" }}>{performanceHistory.length}</div>
+            </div>
+            <div style={{ padding: "14px 18px", background: "#f8fafc", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
+              <span style={{ fontSize: "12px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Upcoming Exams</span>
+              <div style={{ fontSize: "24px", fontWeight: 800, color: "#d97706", marginTop: "4px" }}>{upcomingExamsCount}</div>
+            </div>
+            <div style={{ padding: "14px 18px", background: "#f8fafc", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
+              <span style={{ fontSize: "12px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Review Mistakes</span>
+              <div style={{ fontSize: "24px", fontWeight: 800, color: "#dc2626", marginTop: "4px" }}>{mistakes.length}</div>
+            </div>
+          </div>
+        </section>
+
+        {/* Next Exam Urgent Alert Banner (if upcoming) */}
+        {nextExam && (
+          <div
+            style={{
+              marginTop: "20px",
               padding: "20px 24px",
               background: "linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)",
               borderRadius: "16px",
@@ -2076,14 +2073,13 @@ useEffect(() => {
               alignItems: "center",
               flexWrap: "wrap",
               gap: "16px",
-              marginBottom: "24px",
               boxShadow: "0 10px 25px rgba(79, 70, 229, 0.22)",
             }}
           >
             <div>
               <span
                 style={{
-                  fontSize: "12px",
+                  fontSize: "11px",
                   fontWeight: 800,
                   letterSpacing: "1px",
                   background: "rgba(255, 255, 255, 0.2)",
@@ -2095,535 +2091,325 @@ useEffect(() => {
               >
                 ⚡ NEXT UPCOMING EXAM
               </span>
-              <h3 style={{ margin: "4px 0", fontSize: "24px", color: "white" }}>
+              <h3 style={{ margin: "2px 0", fontSize: "22px", color: "white" }}>
                 {nextExam.subject}
               </h3>
-              <div
-                style={{
-                  display: "flex",
-                  gap: "16px",
-                  fontSize: "14px",
-                  opacity: 0.95,
-                  marginTop: "6px",
-                  flexWrap: "wrap",
-                }}
-              >
+              <div style={{ display: "flex", gap: "16px", fontSize: "14px", opacity: 0.95, marginTop: "6px", flexWrap: "wrap" }}>
                 <span>📅 {nextExam.exam_date}</span>
                 {(nextExam.start_time || nextExam.end_time) && (
-                  <span>
-                    ⏰ {nextExam.start_time || ""}
-                    {nextExam.end_time ? ` - ${nextExam.end_time}` : ""}
-                  </span>
+                  <span>⏰ {nextExam.start_time || ""}{nextExam.end_time ? ` - ${nextExam.end_time}` : ""}</span>
                 )}
                 {nextExam.venue && <span>📍 {nextExam.venue}</span>}
               </div>
             </div>
-
-            <div
-              style={{
-                textAlign: "right",
-                background: "rgba(255, 255, 255, 0.15)",
-                padding: "12px 20px",
-                borderRadius: "14px",
-                backdropFilter: "blur(4px)",
-              }}
-            >
-              <div style={{ fontSize: "32px", fontWeight: 800, lineHeight: 1 }}>
-                {nextExam.days_remaining === 0
-                  ? "Today!"
-                  : nextExam.days_remaining === 1
-                  ? "1 Day"
-                  : `${nextExam.days_remaining} Days`}
+            <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+              <div style={{ textAlign: "right", background: "rgba(255, 255, 255, 0.15)", padding: "10px 18px", borderRadius: "12px" }}>
+                <div style={{ fontSize: "26px", fontWeight: 800, lineHeight: 1 }}>
+                  {nextExam.days_remaining === 0 ? "Today!" : nextExam.days_remaining === 1 ? "1 Day" : `${nextExam.days_remaining} Days`}
+                </div>
+                <span style={{ fontSize: "11px", opacity: 0.9, fontWeight: 600 }}>Remaining</span>
               </div>
-              <span style={{ fontSize: "12px", opacity: 0.9, fontWeight: 600 }}>
-                {nextExam.days_remaining === 0 ? "Good luck!" : "Remaining"}
-              </span>
+              <button
+                className="secondary-button"
+                onClick={() => setActiveSection("timetable")}
+                style={{ background: "white", color: "#4338ca", border: "none", fontWeight: 700 }}
+              >
+                View Timetable →
+              </button>
             </div>
-          </div>
-        ) : (
-          <div
-            style={{
-              padding: "18px",
-              background: "#f8fafc",
-              border: "1px dashed #cbd5e1",
-              borderRadius: "14px",
-              textAlign: "center",
-              marginBottom: "24px",
-              color: "#64748b",
-            }}
-          >
-            <span style={{ fontSize: "24px", display: "block", marginBottom: "6px" }}>🎯</span>
-            <strong>No upcoming exams scheduled.</strong>
-            <p style={{ margin: "4px 0 0", fontSize: "13px" }}>
-              Add your exam dates below to start tracking your revision countdown!
-            </p>
           </div>
         )}
 
-        {/* Add/Edit Exam Form */}
-        <div
-          style={{
-            padding: "20px",
-            background: "#f8fafc",
-            border: "1px solid #e2e8f0",
-            borderRadius: "16px",
-            marginBottom: "24px",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: "16px",
-            }}
-          >
-            <h3 style={{ margin: 0, fontSize: "17px", color: "#1e293b" }}>
-              {examEditingId ? "✏️ Edit Scheduled Exam" : "➕ Schedule an Exam"}
-            </h3>
-            {examEditingId && (
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={handleCancelEditExam}
-                style={{ padding: "6px 12px", fontSize: "12px" }}
-              >
-                Cancel Edit
-              </button>
-            )}
-          </div>
-
-          {examError && (
-            <div className="error-message" style={{ marginBottom: "14px" }}>
-              {examError}
-            </div>
-          )}
-          {examSuccess && (
-            <div
-              style={{
-                padding: "10px 14px",
-                background: "#ecfdf5",
-                color: "#047857",
-                border: "1px solid #a7f3d0",
-                borderRadius: "10px",
-                fontSize: "13px",
-                marginBottom: "14px",
-                fontWeight: 600,
-              }}
-            >
-              {examSuccess}
-            </div>
-          )}
-
-          <form onSubmit={handleSaveExam}>
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-                gap: "14px",
-                marginBottom: "16px",
-              }}
-            >
+        {/* Daily Study Plan Mini-Tracker */}
+        {studyPlan && studyPlan.tasks && studyPlan.tasks.length > 0 && (
+          <section className="dashboard-section card" style={{ marginTop: "20px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "14px" }}>
               <div>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: "12px",
-                    fontWeight: 700,
-                    color: "#475569",
-                    marginBottom: "6px",
-                  }}
-                >
-                  Subject *
-                </label>
-                <select
-                  value={examSubject}
-                  onChange={(e) => setExamSubject(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "10px 14px",
-                    borderRadius: "10px",
-                    border: "1px solid #cbd5e1",
-                    background: "white",
-                    fontSize: "14px",
-                  }}
-                >
-                  <option value="">Select a subject</option>
-                  {(student.subjects || []).filter(Boolean).map((sub, idx) => (
-                    <option key={`${sub}-${idx}`} value={sub}>
-                      {sub}
-                    </option>
-                  ))}
-                </select>
+                <span className="section-label">DAILY PROGRESS</span>
+                <h3 style={{ margin: "2px 0", color: "#1e293b" }}>🎯 Today's Revision Targets</h3>
               </div>
-
-              <div>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: "12px",
-                    fontWeight: 700,
-                    color: "#475569",
-                    marginBottom: "6px",
-                  }}
-                >
-                  Exam Date *
-                </label>
-                <input
-                  type="date"
-                  value={examDate}
-                  onChange={(e) => setExamDate(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "10px 14px",
-                    borderRadius: "10px",
-                    border: "1px solid #cbd5e1",
-                    background: "white",
-                    fontSize: "14px",
-                  }}
-                />
-              </div>
-
-              <div>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: "12px",
-                    fontWeight: 700,
-                    color: "#475569",
-                    marginBottom: "6px",
-                  }}
-                >
-                  Start Time (Optional)
-                </label>
-                <input
-                  type="time"
-                  value={examStartTime}
-                  onChange={(e) => setExamStartTime(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "10px 14px",
-                    borderRadius: "10px",
-                    border: "1px solid #cbd5e1",
-                    background: "white",
-                    fontSize: "14px",
-                  }}
-                />
-              </div>
-
-              <div>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: "12px",
-                    fontWeight: 700,
-                    color: "#475569",
-                    marginBottom: "6px",
-                  }}
-                >
-                  End Time (Optional)
-                </label>
-                <input
-                  type="time"
-                  value={examEndTime}
-                  onChange={(e) => setExamEndTime(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "10px 14px",
-                    borderRadius: "10px",
-                    border: "1px solid #cbd5e1",
-                    background: "white",
-                    fontSize: "14px",
-                  }}
-                />
-              </div>
-
-              <div>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: "12px",
-                    fontWeight: 700,
-                    color: "#475569",
-                    marginBottom: "6px",
-                  }}
-                >
-                  Venue (Optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Hall 204 / Main Auditorium"
-                  value={examVenue}
-                  onChange={(e) => setExamVenue(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "10px 14px",
-                    borderRadius: "10px",
-                    border: "1px solid #cbd5e1",
-                    background: "white",
-                    fontSize: "14px",
-                  }}
-                />
-              </div>
-            </div>
-
-            <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end" }}>
-              {examEditingId && (
+              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                <span style={{ fontSize: "13px", fontWeight: 700, color: "#475569" }}>
+                  {completedTasksCount}/{totalTasksCount} Completed
+                </span>
                 <button
-                  type="button"
                   className="secondary-button"
-                  onClick={handleCancelEditExam}
-                  disabled={examLoading}
+                  onClick={() => setActiveSection("planner")}
+                  style={{ padding: "6px 14px", fontSize: "12px" }}
                 >
-                  Cancel
+                  Full Plan →
                 </button>
-              )}
-              <button
-                type="submit"
-                className="primary-button"
-                disabled={examLoading}
-                style={{ padding: "10px 22px" }}
-              >
-                {examLoading
-                  ? "Saving..."
-                  : examEditingId
-                  ? "Update Exam →"
-                  : "Save Exam →"}
-              </button>
+              </div>
             </div>
-          </form>
-        </div>
-
-        {/* Upcoming Exams List */}
-        <div>
-          <h3 style={{ margin: "0 0 14px", fontSize: "17px", color: "#1e293b" }}>
-            📋 Upcoming & Scheduled Exams ({exams.length})
-          </h3>
-
-          {exams.length === 0 ? (
-            <div
-              style={{
-                padding: "24px",
-                textAlign: "center",
-                color: "#94a3b8",
-                background: "#f8fafc",
-                borderRadius: "12px",
-                border: "1px solid #e2e8f0",
-              }}
-            >
-              No exams added yet. Use the form above to add your exam schedule.
-            </div>
-          ) : (
-            <div style={{ display: "grid", gap: "12px" }}>
-              {exams.map((ex) => {
-                const todayStr = new Date().toISOString().split("T")[0];
-                const isPassed = ex.exam_date < todayStr;
-                const isToday = ex.exam_date === todayStr;
-
-                return (
-                  <div
-                    key={ex.id}
-                    style={{
-                      padding: "16px 20px",
-                      background: isToday ? "#eff6ff" : isPassed ? "#f8fafc" : "white",
-                      border: `1px solid ${
-                        isToday ? "#93c5fd" : isPassed ? "#e2e8f0" : "#cbd5e1"
-                      }`,
-                      borderRadius: "14px",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: "14px",
-                      flexWrap: "wrap",
-                    }}
-                  >
+            <div style={{ display: "grid", gap: "10px" }}>
+              {studyPlan.tasks.slice(0, 3).map((task, idx) => (
+                <div
+                  key={task.id || idx}
+                  style={{
+                    padding: "12px 16px",
+                    background: task.completed ? "#f8fafc" : "#fff",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "10px",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "12px",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(task.completed)}
+                      onChange={() => handleToggleTask(task.id, Boolean(task.completed))}
+                      style={{ width: "16px", height: "16px", cursor: "pointer", accentColor: "#4f46e5" }}
+                    />
                     <div>
-                      <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                        <strong
-                          style={{
-                            fontSize: "17px",
-                            color: isPassed ? "#64748b" : "#1e293b",
-                          }}
-                        >
-                          {ex.subject}
-                        </strong>
-                        {isToday ? (
-                          <span
-                            style={{
-                              fontSize: "11px",
-                              fontWeight: 800,
-                              background: "#dbeafe",
-                              color: "#1d4ed8",
-                              padding: "2px 8px",
-                              borderRadius: "10px",
-                            }}
-                          >
-                            TODAY
-                          </span>
-                        ) : isPassed ? (
-                          <span
-                            style={{
-                              fontSize: "11px",
-                              fontWeight: 700,
-                              background: "#f1f5f9",
-                              color: "#64748b",
-                              padding: "2px 8px",
-                              borderRadius: "10px",
-                            }}
-                          >
-                            COMPLETED
-                          </span>
-                        ) : null}
-                      </div>
-
-                      <div
-                        style={{
-                          display: "flex",
-                          gap: "14px",
-                          fontSize: "13px",
-                          color: "#64748b",
-                          marginTop: "6px",
-                          flexWrap: "wrap",
-                        }}
-                      >
-                        <span>📅 {ex.exam_date}</span>
-                        {(ex.start_time || ex.end_time) && (
-                          <span>
-                            ⏰ {ex.start_time || ""}
-                            {ex.end_time ? ` - ${ex.end_time}` : ""}
-                          </span>
-                        )}
-                        {ex.venue && <span>📍 {ex.venue}</span>}
-                      </div>
-                    </div>
-
-                    <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                      <button
-                        type="button"
-                        onClick={() => handleStartEditExam(ex)}
-                        className="secondary-button"
-                        style={{ padding: "6px 14px", fontSize: "12px" }}
-                      >
-                        ✏️ Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteExam(ex.id)}
-                        className="secondary-button"
-                        style={{
-                          padding: "6px 14px",
-                          fontSize: "12px",
-                          color: "#dc2626",
-                          borderColor: "#fca5a5",
-                        }}
-                      >
-                        🗑️ Delete
-                      </button>
+                      <strong style={{ fontSize: "14px", color: task.completed ? "#94a3b8" : "#1e293b", textDecoration: task.completed ? "line-through" : "none" }}>
+                        {task.subject}: {task.topic}
+                      </strong>
+                      <span style={{ fontSize: "12px", color: "#64748b", marginLeft: "8px" }}>({task.activity})</span>
                     </div>
                   </div>
-                );
-              })}
+                  <span style={{ fontSize: "12px", fontWeight: 700, color: "#4338ca", background: "#eef2ff", padding: "2px 8px", borderRadius: "6px" }}>
+                    {task.duration_minutes}m
+                  </span>
+                </div>
+              ))}
             </div>
-          )}
-        </div>
-      </section>
+          </section>
+        )}
 
-      {/* ============================================================
-          Adaptive Study Planner Section
-          ============================================================ */}
-      <section className="dashboard-section card" style={{ marginTop: "24px" }}>
-        <div className="section-heading">
-          <div>
-            <span className="section-label">ADAPTIVE REVISION</span>
-            <h2>🎯 Daily Study Planner</h2>
-            <p>
-              Smart, goal-driven study tasks prioritized by exam dates, quiz performance, and PYQs.
-            </p>
+        {/* Feature Quick Launch Grid */}
+        <section className="dashboard-section card" style={{ marginTop: "20px" }}>
+          <div className="section-heading" style={{ marginBottom: "16px" }}>
+            <div>
+              <span className="section-label">QUICK ACCESS</span>
+              <h2>Explore Modules</h2>
+              <p>Direct shortcuts to your AI study tools and analytics.</p>
+            </div>
           </div>
-        </div>
 
-        {/* Target Time Budget & Generation Toolbar */}
+          <div className="dashboard-grid">
+            <div className="dashboard-card study-card" onClick={() => setActiveSection("study")}>
+              <div className="dashboard-icon">📚</div>
+              <div className="card-number">01</div>
+              <h3>Study Material</h3>
+              <p>Upload and learn from your study PDFs.</p>
+              <span className="card-action">Open Materials →</span>
+            </div>
+
+            <div className="dashboard-card" style={{ borderLeft: "4px solid #6366f1" }} onClick={() => setActiveSection("ask-ai")}>
+              <div className="dashboard-icon">🤖</div>
+              <div className="card-number">02</div>
+              <h3>Ask AI</h3>
+              <p>Direct question-answering grounded in your PDFs.</p>
+              <span className="card-action">Launch AI →</span>
+            </div>
+
+            <div className="dashboard-card quiz-card" onClick={() => setActiveSection("quiz")}>
+              <div className="dashboard-icon">📝</div>
+              <div className="card-number">03</div>
+              <h3>Quizzes</h3>
+              <p>Test your knowledge with AI-generated questions.</p>
+              <span className="card-action">Start Quiz →</span>
+            </div>
+
+            <div className="dashboard-card performance-card" onClick={() => setActiveSection("performance")}>
+              <div className="dashboard-icon">📊</div>
+              <div className="card-number">04</div>
+              <h3>Performance</h3>
+              <p>Track your learning performance and weak areas.</p>
+              <span className="card-action">View Progress →</span>
+            </div>
+
+            <div className="dashboard-card" style={{ borderLeft: "4px solid #ef4444" }} onClick={() => setActiveSection("mistakes")}>
+              <div className="dashboard-icon">❌</div>
+              <div className="card-number">05</div>
+              <h3>My Mistakes</h3>
+              <p>Track missed questions and target weak areas.</p>
+              <span className="card-action">Review Mistakes →</span>
+            </div>
+
+            <div className="dashboard-card" style={{ borderLeft: "4px solid #f59e0b" }} onClick={() => setActiveSection("timetable")}>
+              <div className="dashboard-icon">📅</div>
+              <div className="card-number">06</div>
+              <h3>Exam Timetable</h3>
+              <p>Schedule your exams and track day countdowns.</p>
+              <span className="card-action">Open Timetable →</span>
+            </div>
+
+            <div className="dashboard-card" style={{ borderLeft: "4px solid #10b981" }} onClick={() => setActiveSection("planner")}>
+              <div className="dashboard-icon">🎯</div>
+              <div className="card-number">07</div>
+              <h3>Daily Study Planner</h3>
+              <p>Adaptive revision schedules tailored to your goals.</p>
+              <span className="card-action">Open Planner →</span>
+            </div>
+
+            <div className="dashboard-card history-card" onClick={() => setActiveSection("pyq")}>
+              <div className="dashboard-icon">📄</div>
+              <div className="card-number">08</div>
+              <h3>PYQ Analysis</h3>
+              <p>Analyze previous year papers for recurring trends.</p>
+              <span className="card-action">Analyze PYQs →</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    );
+  };
+
+  // ============================================================
+  // Exam Timetable Dedicated View
+  // ============================================================
+
+  const renderExamTimetable = () => (
+    <div className="page-card">
+      <div className="page-title">
+        <span>📅</span>
+        <div>
+          <span className="section-label">ACADEMIC SCHEDULE</span>
+          <h2>Exam Timetable</h2>
+          <p>Manage your upcoming exams and monitor your revision countdown.</p>
+        </div>
+      </div>
+
+      {/* Next Exam Summary Banner */}
+      {nextExam ? (
         <div
           style={{
-            padding: "18px 20px",
-            background: "#f8fafc",
-            border: "1px solid #e2e8f0",
-            borderRadius: "14px",
-            marginBottom: "20px",
+            padding: "20px 24px",
+            background: "linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)",
+            borderRadius: "16px",
+            color: "white",
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
             flexWrap: "wrap",
-            gap: "14px",
+            gap: "16px",
+            marginBottom: "24px",
+            boxShadow: "0 10px 25px rgba(79, 70, 229, 0.22)",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-            <label style={{ fontSize: "13px", fontWeight: 700, color: "#334155" }}>
-              ⏱️ Daily Study Target:
-            </label>
-            <div style={{ display: "flex", gap: "6px" }}>
-              {[60, 90, 120, 180].map((mins) => (
-                <button
-                  key={mins}
-                  type="button"
-                  onClick={() => setPlanTargetMinutes(mins)}
-                  style={{
-                    padding: "6px 12px",
-                    borderRadius: "8px",
-                    border: planTargetMinutes === mins ? "2px solid #4f46e5" : "1px solid #cbd5e1",
-                    background: planTargetMinutes === mins ? "#eef2ff" : "white",
-                    color: planTargetMinutes === mins ? "#4338ca" : "#475569",
-                    fontWeight: planTargetMinutes === mins ? 800 : 600,
-                    fontSize: "12px",
-                    cursor: "pointer",
-                  }}
-                >
-                  {mins}m
-                </button>
-              ))}
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-              <input
-                type="number"
-                min="30"
-                max="480"
-                step="15"
-                value={planTargetMinutes}
-                onChange={(e) => setPlanTargetMinutes(Number(e.target.value) || 30)}
-                style={{
-                  width: "75px",
-                  padding: "6px 10px",
-                  borderRadius: "8px",
-                  border: "1px solid #cbd5e1",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                }}
-              />
-              <span style={{ fontSize: "12px", color: "#64748b" }}>mins</span>
+          <div>
+            <span
+              style={{
+                fontSize: "12px",
+                fontWeight: 800,
+                letterSpacing: "1px",
+                background: "rgba(255, 255, 255, 0.2)",
+                padding: "4px 10px",
+                borderRadius: "20px",
+                display: "inline-block",
+                marginBottom: "8px",
+              }}
+            >
+              ⚡ NEXT UPCOMING EXAM
+            </span>
+            <h3 style={{ margin: "4px 0", fontSize: "24px", color: "white" }}>
+              {nextExam.subject}
+            </h3>
+            <div
+              style={{
+                display: "flex",
+                gap: "16px",
+                fontSize: "14px",
+                opacity: 0.95,
+                marginTop: "6px",
+                flexWrap: "wrap",
+              }}
+            >
+              <span>📅 {nextExam.exam_date}</span>
+              {(nextExam.start_time || nextExam.end_time) && (
+                <span>
+                  ⏰ {nextExam.start_time || ""}
+                  {nextExam.end_time ? ` - ${nextExam.end_time}` : ""}
+                </span>
+              )}
+              {nextExam.venue && <span>📍 {nextExam.venue}</span>}
             </div>
           </div>
 
-          <button
-            type="button"
-            className="primary-button"
-            onClick={handleGenerateStudyPlan}
-            disabled={planLoading}
-            style={{ padding: "9px 20px", fontSize: "13px" }}
+          <div
+            style={{
+              textAlign: "right",
+              background: "rgba(255, 255, 255, 0.15)",
+              padding: "12px 20px",
+              borderRadius: "14px",
+              backdropFilter: "blur(4px)",
+            }}
           >
-            {planLoading
-              ? "Generating Plan..."
-              : studyPlan
-              ? "🔄 Regenerate Today's Plan"
-              : "⚡ Generate Study Plan"}
-          </button>
+            <div style={{ fontSize: "32px", fontWeight: 800, lineHeight: 1 }}>
+              {nextExam.days_remaining === 0
+                ? "Today!"
+                : nextExam.days_remaining === 1
+                ? "1 Day"
+                : `${nextExam.days_remaining} Days`}
+            </div>
+            <span style={{ fontSize: "12px", opacity: 0.9, fontWeight: 600 }}>
+              {nextExam.days_remaining === 0 ? "Good luck!" : "Remaining"}
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div
+          style={{
+            padding: "18px",
+            background: "#f8fafc",
+            border: "1px dashed #cbd5e1",
+            borderRadius: "14px",
+            textAlign: "center",
+            marginBottom: "24px",
+            color: "#64748b",
+          }}
+        >
+          <span style={{ fontSize: "24px", display: "block", marginBottom: "6px" }}>🎯</span>
+          <strong>No upcoming exams scheduled.</strong>
+          <p style={{ margin: "4px 0 0", fontSize: "13px" }}>
+            Add your exam dates below to start tracking your revision countdown!
+          </p>
+        </div>
+      )}
+
+      {/* Add/Edit Exam Form */}
+      <div
+        style={{
+          padding: "20px",
+          background: "#f8fafc",
+          border: "1px solid #e2e8f0",
+          borderRadius: "16px",
+          marginBottom: "24px",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: "16px",
+          }}
+        >
+          <h3 style={{ margin: 0, fontSize: "17px", color: "#1e293b" }}>
+            {examEditingId ? "✏️ Edit Scheduled Exam" : "➕ Schedule an Exam"}
+          </h3>
+          {examEditingId && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={handleCancelEditExam}
+              style={{ padding: "6px 12px", fontSize: "12px" }}
+            >
+              Cancel Edit
+            </button>
+          )}
         </div>
 
-        {planError && (
-          <div className="error-message" style={{ marginBottom: "16px" }}>
-            {planError}
+        {examError && (
+          <div className="error-message" style={{ marginBottom: "14px" }}>
+            {examError}
           </div>
         )}
-        {planSuccess && (
+        {examSuccess && (
           <div
             style={{
               padding: "10px 14px",
@@ -2632,342 +2418,774 @@ useEffect(() => {
               border: "1px solid #a7f3d0",
               borderRadius: "10px",
               fontSize: "13px",
-              marginBottom: "16px",
+              marginBottom: "14px",
               fontWeight: 600,
             }}
           >
-            {planSuccess}
+            {examSuccess}
           </div>
         )}
 
-        {/* Study Plan Content */}
-        {studyPlan && studyPlan.tasks && studyPlan.tasks.length > 0 ? (
-          <div>
-            {/* Progress & Summary Bar */}
-            {(() => {
-              const totalTasks = studyPlan.tasks.length;
-              const completedTasks = studyPlan.tasks.filter((t) => t.completed).length;
-              const completedMinutes = studyPlan.tasks
-                .filter((t) => t.completed)
-                .reduce((acc, t) => acc + (t.duration_minutes || 0), 0);
-              const progressPct =
-                studyPlan.total_allocated_minutes > 0
-                  ? Math.round((completedMinutes / studyPlan.total_allocated_minutes) * 100)
-                  : 0;
+        <form onSubmit={handleSaveExam}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+              gap: "14px",
+              marginBottom: "16px",
+            }}
+          >
+            <div>
+              <label
+                style={{
+                  display: "block",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  color: "#475569",
+                  marginBottom: "6px",
+                }}
+              >
+                Subject *
+              </label>
+              <select
+                value={examSubject}
+                onChange={(e) => setExamSubject(e.target.value)}
+                style={{
+                  width: "100%",
+                  padding: "10px 14px",
+                  borderRadius: "10px",
+                  border: "1px solid #cbd5e1",
+                  background: "white",
+                  fontSize: "14px",
+                }}
+              >
+                <option value="">Select a subject</option>
+                {(student.subjects || []).filter(Boolean).map((sub, idx) => (
+                  <option key={`${sub}-${idx}`} value={sub}>
+                    {sub}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                style={{
+                  display: "block",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  color: "#475569",
+                  marginBottom: "6px",
+                }}
+              >
+                Exam Date *
+              </label>
+              <input
+                type="date"
+                value={examDate}
+                onChange={(e) => setExamDate(e.target.value)}
+                style={{
+                  width: "100%",
+                  padding: "10px 14px",
+                  borderRadius: "10px",
+                  border: "1px solid #cbd5e1",
+                  background: "white",
+                  fontSize: "14px",
+                }}
+              />
+            </div>
+
+            <div>
+              <label
+                style={{
+                  display: "block",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  color: "#475569",
+                  marginBottom: "6px",
+                }}
+              >
+                Start Time (Optional)
+              </label>
+              <input
+                type="time"
+                value={examStartTime}
+                onChange={(e) => setExamStartTime(e.target.value)}
+                style={{
+                  width: "100%",
+                  padding: "10px 14px",
+                  borderRadius: "10px",
+                  border: "1px solid #cbd5e1",
+                  background: "white",
+                  fontSize: "14px",
+                }}
+              />
+            </div>
+
+            <div>
+              <label
+                style={{
+                  display: "block",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  color: "#475569",
+                  marginBottom: "6px",
+                }}
+              >
+                End Time (Optional)
+              </label>
+              <input
+                type="time"
+                value={examEndTime}
+                onChange={(e) => setExamEndTime(e.target.value)}
+                style={{
+                  width: "100%",
+                  padding: "10px 14px",
+                  borderRadius: "10px",
+                  border: "1px solid #cbd5e1",
+                  background: "white",
+                  fontSize: "14px",
+                }}
+              />
+            </div>
+
+            <div>
+              <label
+                style={{
+                  display: "block",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  color: "#475569",
+                  marginBottom: "6px",
+                }}
+              >
+                Venue (Optional)
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Hall 204 / Main Auditorium"
+                value={examVenue}
+                onChange={(e) => setExamVenue(e.target.value)}
+                style={{
+                  width: "100%",
+                  padding: "10px 14px",
+                  borderRadius: "10px",
+                  border: "1px solid #cbd5e1",
+                  background: "white",
+                  fontSize: "14px",
+                }}
+              />
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end" }}>
+            {examEditingId && (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={handleCancelEditExam}
+                disabled={examLoading}
+              >
+                Cancel
+              </button>
+            )}
+            <button
+              type="submit"
+              className="primary-button"
+              disabled={examLoading}
+              style={{ padding: "10px 22px" }}
+            >
+              {examLoading
+                ? "Saving..."
+                : examEditingId
+                ? "Update Exam →"
+                : "Save Exam →"}
+            </button>
+          </div>
+        </form>
+      </div>
+
+      {/* Upcoming Exams List */}
+      <div>
+        <h3 style={{ margin: "0 0 14px", fontSize: "17px", color: "#1e293b" }}>
+          📋 Upcoming & Scheduled Exams ({exams.length})
+        </h3>
+
+        {exams.length === 0 ? (
+          <div
+            style={{
+              padding: "24px",
+              textAlign: "center",
+              color: "#94a3b8",
+              background: "#f8fafc",
+              borderRadius: "12px",
+              border: "1px solid #e2e8f0",
+            }}
+          >
+            No exams added yet. Use the form above to add your exam schedule.
+          </div>
+        ) : (
+          <div style={{ display: "grid", gap: "12px" }}>
+            {exams.map((ex) => {
+              const todayStr = new Date().toISOString().split("T")[0];
+              const isPassed = ex.exam_date < todayStr;
+              const isToday = ex.exam_date === todayStr;
 
               return (
                 <div
+                  key={ex.id}
                   style={{
                     padding: "16px 20px",
-                    background: "#f1f5f9",
+                    background: isToday ? "#eff6ff" : isPassed ? "#f8fafc" : "white",
+                    border: `1px solid ${
+                      isToday ? "#93c5fd" : isPassed ? "#e2e8f0" : "#cbd5e1"
+                    }`,
                     borderRadius: "14px",
-                    marginBottom: "18px",
-                    border: "1px solid #e2e8f0",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "14px",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                      <strong
+                        style={{
+                          fontSize: "17px",
+                          color: isPassed ? "#64748b" : "#1e293b",
+                        }}
+                      >
+                        {ex.subject}
+                      </strong>
+                      {isToday ? (
+                        <span
+                          style={{
+                            fontSize: "11px",
+                            fontWeight: 800,
+                            background: "#dbeafe",
+                            color: "#1d4ed8",
+                            padding: "2px 8px",
+                            borderRadius: "10px",
+                          }}
+                        >
+                          TODAY
+                        </span>
+                      ) : isPassed ? (
+                        <span
+                          style={{
+                            fontSize: "11px",
+                            fontWeight: 700,
+                            background: "#f1f5f9",
+                            color: "#64748b",
+                            padding: "2px 8px",
+                            borderRadius: "10px",
+                          }}
+                        >
+                          COMPLETED
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "14px",
+                        fontSize: "13px",
+                        color: "#64748b",
+                        marginTop: "6px",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <span>📅 {ex.exam_date}</span>
+                      {(ex.start_time || ex.end_time) && (
+                        <span>
+                          ⏰ {ex.start_time || ""}
+                          {ex.end_time ? ` - ${ex.end_time}` : ""}
+                        </span>
+                      )}
+                      {ex.venue && <span>📍 {ex.venue}</span>}
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                    <button
+                      type="button"
+                      onClick={() => handleStartEditExam(ex)}
+                      className="secondary-button"
+                      style={{ padding: "6px 14px", fontSize: "12px" }}
+                    >
+                      ✏️ Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteExam(ex.id)}
+                      className="secondary-button"
+                      style={{
+                        padding: "6px 14px",
+                        fontSize: "12px",
+                        color: "#dc2626",
+                        borderColor: "#fca5a5",
+                      }}
+                    >
+                      🗑️ Delete
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  // ============================================================
+  // Adaptive Study Planner Dedicated View
+  // ============================================================
+
+  const renderStudyPlanner = () => (
+    <div className="page-card">
+      <div className="page-title">
+        <span>🎯</span>
+        <div>
+          <span className="section-label">ADAPTIVE REVISION</span>
+          <h2>Daily Study Planner</h2>
+          <p>Smart, goal-driven study tasks prioritized by exam dates, quiz performance, and PYQs.</p>
+        </div>
+      </div>
+
+      {/* Target Time Budget & Generation Toolbar */}
+      <div
+        style={{
+          padding: "18px 20px",
+          background: "#f8fafc",
+          border: "1px solid #e2e8f0",
+          borderRadius: "14px",
+          marginBottom: "20px",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "14px",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+          <label style={{ fontSize: "13px", fontWeight: 700, color: "#334155" }}>
+            ⏱️ Daily Study Target:
+          </label>
+          <div style={{ display: "flex", gap: "6px" }}>
+            {[60, 90, 120, 180].map((mins) => (
+              <button
+                key={mins}
+                type="button"
+                onClick={() => setPlanTargetMinutes(mins)}
+                style={{
+                  padding: "6px 12px",
+                  borderRadius: "8px",
+                  border: planTargetMinutes === mins ? "2px solid #4f46e5" : "1px solid #cbd5e1",
+                  background: planTargetMinutes === mins ? "#eef2ff" : "white",
+                  color: planTargetMinutes === mins ? "#4338ca" : "#475569",
+                  fontWeight: planTargetMinutes === mins ? 800 : 600,
+                  fontSize: "12px",
+                  cursor: "pointer",
+                }}
+              >
+                {mins}m
+              </button>
+            ))}
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+            <input
+              type="number"
+              min="30"
+              max="480"
+              step="15"
+              value={planTargetMinutes}
+              onChange={(e) => setPlanTargetMinutes(Number(e.target.value) || 30)}
+              style={{
+                width: "75px",
+                padding: "6px 10px",
+                borderRadius: "8px",
+                border: "1px solid #cbd5e1",
+                fontSize: "13px",
+                fontWeight: 600,
+              }}
+            />
+            <span style={{ fontSize: "12px", color: "#64748b" }}>mins</span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="primary-button"
+          onClick={handleGenerateStudyPlan}
+          disabled={planLoading}
+          style={{ padding: "9px 20px", fontSize: "13px" }}
+        >
+          {planLoading
+            ? "Generating Plan..."
+            : studyPlan
+            ? "🔄 Regenerate Today's Plan"
+            : "⚡ Generate Study Plan"}
+        </button>
+      </div>
+
+      {planError && (
+        <div className="error-message" style={{ marginBottom: "16px" }}>
+          {planError}
+        </div>
+      )}
+      {planSuccess && (
+        <div
+          style={{
+            padding: "10px 14px",
+            background: "#ecfdf5",
+            color: "#047857",
+            border: "1px solid #a7f3d0",
+            borderRadius: "10px",
+            fontSize: "13px",
+            marginBottom: "16px",
+            fontWeight: 600,
+          }}
+        >
+          {planSuccess}
+        </div>
+      )}
+
+      {/* Study Plan Content */}
+      {studyPlan && studyPlan.tasks && studyPlan.tasks.length > 0 ? (
+        <div>
+          {/* Progress & Summary Bar */}
+          {(() => {
+            const totalTasks = studyPlan.tasks.length;
+            const completedTasks = studyPlan.tasks.filter((t) => t.completed).length;
+            const completedMinutes = studyPlan.tasks
+              .filter((t) => t.completed)
+              .reduce((acc, t) => acc + (t.duration_minutes || 0), 0);
+            const progressPct =
+              studyPlan.total_allocated_minutes > 0
+                ? Math.round((completedMinutes / studyPlan.total_allocated_minutes) * 100)
+                : 0;
+
+            return (
+              <div
+                style={{
+                  padding: "16px 20px",
+                  background: "#f1f5f9",
+                  borderRadius: "14px",
+                  marginBottom: "18px",
+                  border: "1px solid #e2e8f0",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: "12px",
+                    marginBottom: "10px",
+                  }}
+                >
+                  <div>
+                    <strong style={{ fontSize: "15px", color: "#1e293b" }}>
+                      📅 Plan for {studyPlan.plan_date}
+                    </strong>
+                    <span style={{ fontSize: "13px", color: "#64748b", marginLeft: "12px" }}>
+                      Target: {studyPlan.target_minutes}m | Allocated: {studyPlan.total_allocated_minutes}m
+                    </span>
+                  </div>
+                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#334155" }}>
+                    ✅ Completed: {completedTasks}/{totalTasks} tasks ({completedMinutes}m / {studyPlan.total_allocated_minutes}m)
+                  </div>
+                </div>
+
+                {/* Progress Bar */}
+                <div
+                  style={{
+                    height: "8px",
+                    background: "#cbd5e1",
+                    borderRadius: "10px",
+                    overflow: "hidden",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: `${progressPct}%`,
+                      height: "100%",
+                      background: progressPct === 100 ? "#10b981" : "#4f46e5",
+                      borderRadius: "10px",
+                      transition: "width 0.3s ease",
+                    }}
+                  />
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Tasks List */}
+          <div style={{ display: "grid", gap: "14px" }}>
+            {studyPlan.tasks.map((task, idx) => {
+              const isCompleted = Boolean(task.completed);
+              const priorityColor =
+                task.priority === "Urgent"
+                  ? "#ef4444"
+                  : task.priority === "High"
+                  ? "#f97316"
+                  : task.priority === "Medium"
+                  ? "#eab308"
+                  : "#10b981";
+
+              const priorityBg =
+                task.priority === "Urgent"
+                  ? "#fef2f2"
+                  : task.priority === "High"
+                  ? "#fff7ed"
+                  : task.priority === "Medium"
+                  ? "#fefce8"
+                  : "#ecfdf5";
+
+              return (
+                <div
+                  key={task.id || idx}
+                  style={{
+                    padding: "18px 20px",
+                    background: isCompleted ? "#f8fafc" : "white",
+                    border: `1px solid ${isCompleted ? "#e2e8f0" : "#cbd5e1"}`,
+                    borderRadius: "14px",
+                    boxShadow: isCompleted ? "none" : "0 2px 6px rgba(0,0,0,0.03)",
+                    transition: "all 0.2s ease",
+                    opacity: isCompleted ? 0.75 : 1,
                   }}
                 >
                   <div
                     style={{
                       display: "flex",
                       justifyContent: "space-between",
-                      alignItems: "center",
+                      alignItems: "flex-start",
+                      gap: "14px",
                       flexWrap: "wrap",
-                      gap: "12px",
-                      marginBottom: "10px",
                     }}
                   >
-                    <div>
-                      <strong style={{ fontSize: "15px", color: "#1e293b" }}>
-                        📅 Plan for {studyPlan.plan_date}
-                      </strong>
-                      <span style={{ fontSize: "13px", color: "#64748b", marginLeft: "12px" }}>
-                        Target: {studyPlan.target_minutes}m | Allocated: {studyPlan.total_allocated_minutes}m
-                      </span>
-                    </div>
-                    <div style={{ fontSize: "13px", fontWeight: 700, color: "#334155" }}>
-                      ✅ Completed: {completedTasks}/{totalTasks} tasks ({completedMinutes}m / {studyPlan.total_allocated_minutes}m)
-                    </div>
-                  </div>
+                    <div style={{ display: "flex", gap: "12px", alignItems: "flex-start", flex: 1 }}>
+                      <input
+                        type="checkbox"
+                        checked={isCompleted}
+                        onChange={() => handleToggleTask(task.id, isCompleted)}
+                        style={{
+                          marginTop: "4px",
+                          width: "18px",
+                          height: "18px",
+                          cursor: "pointer",
+                          accentColor: "#4f46e5",
+                        }}
+                      />
+                      <div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                          <strong
+                            style={{
+                              fontSize: "17px",
+                              color: isCompleted ? "#64748b" : "#0f172a",
+                              textDecoration: isCompleted ? "line-through" : "none",
+                            }}
+                          >
+                            {task.subject}
+                          </strong>
 
-                  {/* Progress Bar */}
-                  <div
-                    style={{
-                      height: "8px",
-                      background: "#cbd5e1",
-                      borderRadius: "10px",
-                      overflow: "hidden",
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: `${progressPct}%`,
-                        height: "100%",
-                        background: progressPct === 100 ? "#10b981" : "#4f46e5",
-                        borderRadius: "10px",
-                        transition: "width 0.3s ease",
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })()}
+                          <span
+                            style={{
+                              fontSize: "11px",
+                              fontWeight: 800,
+                              background: priorityBg,
+                              color: priorityColor,
+                              border: `1px solid ${priorityColor}40`,
+                              padding: "2px 8px",
+                              borderRadius: "6px",
+                            }}
+                          >
+                            {task.priority === "Urgent" ? "⚡ URGENT" : task.priority.toUpperCase()}
+                          </span>
 
-            {/* Tasks List */}
-            <div style={{ display: "grid", gap: "14px" }}>
-              {studyPlan.tasks.map((task, idx) => {
-                const isCompleted = Boolean(task.completed);
-                const priorityColor =
-                  task.priority === "Urgent"
-                    ? "#ef4444"
-                    : task.priority === "High"
-                    ? "#f97316"
-                    : task.priority === "Medium"
-                    ? "#eab308"
-                    : "#10b981";
-
-                const priorityBg =
-                  task.priority === "Urgent"
-                    ? "#fef2f2"
-                    : task.priority === "High"
-                    ? "#fff7ed"
-                    : task.priority === "Medium"
-                    ? "#fefce8"
-                    : "#ecfdf5";
-
-                return (
-                  <div
-                    key={task.id || idx}
-                    style={{
-                      padding: "18px 20px",
-                      background: isCompleted ? "#f8fafc" : "white",
-                      border: `1px solid ${isCompleted ? "#e2e8f0" : "#cbd5e1"}`,
-                      borderRadius: "14px",
-                      boxShadow: isCompleted ? "none" : "0 2px 6px rgba(0,0,0,0.03)",
-                      transition: "all 0.2s ease",
-                      opacity: isCompleted ? 0.75 : 1,
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "flex-start",
-                        gap: "14px",
-                        flexWrap: "wrap",
-                      }}
-                    >
-                      <div style={{ display: "flex", gap: "12px", alignItems: "flex-start", flex: 1 }}>
-                        <input
-                          type="checkbox"
-                          checked={isCompleted}
-                          onChange={() => handleToggleTask(task.id, isCompleted)}
-                          style={{
-                            marginTop: "4px",
-                            width: "18px",
-                            height: "18px",
-                            cursor: "pointer",
-                            accentColor: "#4f46e5",
-                          }}
-                        />
-                        <div>
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                            <strong
-                              style={{
-                                fontSize: "17px",
-                                color: isCompleted ? "#64748b" : "#0f172a",
-                                textDecoration: isCompleted ? "line-through" : "none",
-                              }}
-                            >
-                              {task.subject}
-                            </strong>
-
+                          {task.days_remaining !== null && task.days_remaining !== undefined && (
                             <span
                               style={{
                                 fontSize: "11px",
-                                fontWeight: 800,
-                                background: priorityBg,
-                                color: priorityColor,
-                                border: `1px solid ${priorityColor}40`,
+                                fontWeight: 700,
+                                background: "#f1f5f9",
+                                color: "#475569",
                                 padding: "2px 8px",
                                 borderRadius: "6px",
                               }}
                             >
-                              {task.priority === "Urgent" ? "⚡ URGENT" : task.priority.toUpperCase()}
+                              📅 Exam in {task.days_remaining}d
                             </span>
-
-                            {task.days_remaining !== null && task.days_remaining !== undefined && (
-                              <span
-                                style={{
-                                  fontSize: "11px",
-                                  fontWeight: 700,
-                                  background: "#f1f5f9",
-                                  color: "#475569",
-                                  padding: "2px 8px",
-                                  borderRadius: "6px",
-                                }}
-                              >
-                                📅 Exam in {task.days_remaining}d
-                              </span>
-                            )}
-                          </div>
-
-                          <div
-                            style={{
-                              fontSize: "13px",
-                              fontWeight: 600,
-                              color: "#4338ca",
-                              marginTop: "4px",
-                            }}
-                          >
-                            📌 {task.activity} &bull; <span style={{ color: "#334155" }}>{task.topic}</span>
-                          </div>
-
-                          <div
-                            style={{
-                              fontSize: "12px",
-                              color: "#64748b",
-                              marginTop: "6px",
-                              lineHeight: "1.5",
-                              background: isCompleted ? "transparent" : "#f8fafc",
-                              padding: isCompleted ? "0" : "6px 10px",
-                              borderRadius: "8px",
-                            }}
-                          >
-                            💡 <strong>Why this was recommended:</strong> {task.reason}
-                          </div>
+                          )}
                         </div>
-                      </div>
 
-                      <div style={{ textAlign: "right", minWidth: "90px" }}>
-                        <span
+                        <div
                           style={{
                             fontSize: "13px",
-                            fontWeight: 800,
-                            background: "#e0e7ff",
-                            color: "#3730a3",
-                            padding: "4px 10px",
-                            borderRadius: "10px",
-                            display: "inline-block",
+                            fontWeight: 600,
+                            color: "#4338ca",
+                            marginTop: "4px",
                           }}
                         >
-                          ⏱️ {task.duration_minutes}m
-                        </span>
-                        {isCompleted && (
-                          <div style={{ fontSize: "11px", fontWeight: 700, color: "#10b981", marginTop: "4px" }}>
-                            ✓ DONE
-                          </div>
-                        )}
+                          📌 {task.activity} &bull; <span style={{ color: "#334155" }}>{task.topic}</span>
+                        </div>
+
+                        <div
+                          style={{
+                            fontSize: "12px",
+                            color: "#64748b",
+                            marginTop: "6px",
+                            lineHeight: "1.5",
+                            background: isCompleted ? "transparent" : "#f8fafc",
+                            padding: isCompleted ? "0" : "6px 10px",
+                            borderRadius: "8px",
+                          }}
+                        >
+                          💡 <strong>Why this was recommended:</strong> {task.reason}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <div
-            style={{
-              padding: "28px 20px",
-              background: "#f8fafc",
-              border: "1px dashed #cbd5e1",
-              borderRadius: "14px",
-              textAlign: "center",
-              color: "#64748b",
-            }}
-          >
-            <span style={{ fontSize: "28px", display: "block", marginBottom: "8px" }}>📚</span>
-            <strong style={{ fontSize: "15px", color: "#334155" }}>
-              No study plan generated for today yet.
-            </strong>
-            <p style={{ margin: "6px auto 14px", fontSize: "13px", maxWidth: "480px" }}>
-              Click the button below to synthesize your scheduled exams, past quiz performance, and PYQs into an optimized daily revision schedule.
-            </p>
-            <button
-              type="button"
-              className="primary-button"
-              onClick={handleGenerateStudyPlan}
-              disabled={planLoading}
-              style={{ padding: "9px 22px" }}
-            >
-              {planLoading ? "Generating..." : "⚡ Generate Today's Plan →"}
-            </button>
-          </div>
-        )}
-      </section>
 
-      <section className="ask-ai-panel">
-        <div className="ask-ai-header">
-          <div className="ai-title-icon">🤖</div>
-          <div>
-            <span className="section-label">YOUR AI STUDY PARTNER</span>
-            <h2>Ask AI Anything</h2>
-            <p>
-              Ask questions about your selected study material and get answers
-              based on your PDFs.
-            </p>
+                    <div style={{ textAlign: "right", minWidth: "90px" }}>
+                      <span
+                        style={{
+                          fontSize: "13px",
+                          fontWeight: 800,
+                          background: "#e0e7ff",
+                          color: "#3730a3",
+                          padding: "4px 10px",
+                          borderRadius: "10px",
+                          display: "inline-block",
+                        }}
+                      >
+                        ⏱️ {task.duration_minutes}m
+                      </span>
+                      {isCompleted && (
+                        <div style={{ fontSize: "11px", fontWeight: 700, color: "#10b981", marginTop: "4px" }}>
+                          ✓ DONE
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
-
+      ) : (
         <div
           style={{
-            display: "grid",
-            gridTemplateColumns: "minmax(220px, 0.8fr) minmax(280px, 1.2fr)",
-            gap: "14px",
-            marginBottom: "18px",
+            padding: "28px 20px",
+            background: "#f8fafc",
+            border: "1px dashed #cbd5e1",
+            borderRadius: "14px",
+            textAlign: "center",
+            color: "#64748b",
           }}
         >
-          <div className="active-subject-box">
-            <label>🎯 Active Subject</label>
-            <select
-              value={activeSubject}
-              onChange={(e) => setActiveSubject(e.target.value)}
-            >
-              <option value="">Select subject</option>
-              {(student.subjects || []).filter(Boolean).map((subject, index) => (
-                <option key={`${subject}-${index}`} value={subject}>
-                  {subject}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="selected-material-bar">
-            <span>📄 Study Material:</span>
-            <strong>{selectedMaterial || "No material selected"}</strong>
-          </div>
-        </div>
-
-        <div className="active-subject-note">
-          Questions and quizzes will use <strong>{activeSubject || "your selected subject"}</strong>.
-          Your PDF is assigned to the subject you choose when uploading it.
-        </div>
-
-        <div className="ask-input-area">
-          <textarea
-            placeholder="Ask a question about your study material..."
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-          />
-
+          <span style={{ fontSize: "28px", display: "block", marginBottom: "8px" }}>📚</span>
+          <strong style={{ fontSize: "15px", color: "#334155" }}>
+            No study plan generated for today yet.
+          </strong>
+          <p style={{ margin: "6px auto 14px", fontSize: "13px", maxWidth: "480px" }}>
+            Click the button below to synthesize your scheduled exams, past quiz performance, and PYQs into an optimized daily revision schedule.
+          </p>
           <button
-            className="primary-button ask-button"
-            onClick={askAI}
-            disabled={loading}
+            type="button"
+            className="primary-button"
+            onClick={handleGenerateStudyPlan}
+            disabled={planLoading}
+            style={{ padding: "9px 22px" }}
           >
-            {loading ? "Thinking..." : "Ask AI →"}
+            {planLoading ? "Generating..." : "⚡ Generate Today's Plan →"}
           </button>
         </div>
+      )}
+    </div>
+  );
 
-        {answer && (
-          <div className="answer modern-answer">
-            <div className="answer-heading">
-              <span>🤖</span>
-              <h3>AI Answer</h3>
-            </div>
-            <p>{answer}</p>
+  // ============================================================
+  // Ask AI Dedicated View
+  // ============================================================
+
+  const renderAskAI = () => (
+    <section className="ask-ai-panel page-card">
+      <div className="ask-ai-header">
+        <div className="ai-title-icon">🤖</div>
+        <div>
+          <span className="section-label">YOUR AI STUDY PARTNER</span>
+          <h2>Ask AI Anything</h2>
+          <p>
+            Ask questions about your selected study material and get answers
+            based on your PDFs.
+          </p>
+        </div>
+      </div>
+
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "minmax(220px, 0.8fr) minmax(280px, 1.2fr)",
+          gap: "14px",
+          marginBottom: "18px",
+        }}
+      >
+        <div className="active-subject-box">
+          <label>🎯 Active Subject</label>
+          <select
+            value={activeSubject}
+            onChange={(e) => setActiveSubject(e.target.value)}
+          >
+            <option value="">Select subject</option>
+            {(student.subjects || []).filter(Boolean).map((subject, index) => (
+              <option key={`${subject}-${index}`} value={subject}>
+                {subject}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="selected-material-bar">
+          <span>📄 Study Material:</span>
+          <strong>{selectedMaterial || "No material selected"}</strong>
+        </div>
+      </div>
+
+      <div className="active-subject-note">
+        Questions and quizzes will use <strong>{activeSubject || "your selected subject"}</strong>.
+        Your PDF is assigned to the subject you choose when uploading it.
+      </div>
+
+      <div className="ask-input-area">
+        <textarea
+          placeholder="Ask a question about your study material..."
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+        />
+
+        <button
+          className="primary-button ask-button"
+          onClick={askAI}
+          disabled={loading}
+        >
+          {loading ? "Thinking..." : "Ask AI →"}
+        </button>
+      </div>
+
+      {answer && (
+        <div className="answer modern-answer">
+          <div className="answer-heading">
+            <span>🤖</span>
+            <h3>AI Answer</h3>
           </div>
-        )}
-      </section>
-    </>
+          <p>{answer}</p>
+        </div>
+      )}
+    </section>
   );
 
   // ============================================================
@@ -4432,154 +4650,268 @@ useEffect(() => {
     );
   }
 
-  if (editingProfile) {
-    return (
-      <div className="app">
-        <header className="app-header">
-          <div className="header-content">
-            <div>
-              <h1>🎓 Agentic AI Student Assistant</h1>
-              <p>Personalized AI-powered learning assistant</p>
-            </div>
+  return (
+    <div className="app-layout">
+      {activeSubjectStyles}
 
-            <div style={{ display: "flex", gap: "10px" }}>
-              <button
-                className="secondary-button"
-                onClick={() => setEditingProfile(false)}
-              >
-                ← Back
-              </button>
-              <button className="secondary-button" onClick={handleLogout}>
-                Logout
-              </button>
+      {/* Mobile Top Header */}
+      <header className="mobile-header">
+        <button
+          type="button"
+          className="mobile-menu-toggle"
+          onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
+          aria-label="Toggle Navigation Menu"
+        >
+          {mobileSidebarOpen ? <X size={22} /> : <Menu size={22} />}
+        </button>
+
+        <div className="mobile-brand">
+          <GraduationCap size={22} color="#4f46e5" />
+          <span>Student Assistant</span>
+        </div>
+
+        <div className="mobile-user-badge">
+          👋 {student.name ? student.name.split(" ")[0] : "Student"}
+        </div>
+      </header>
+
+      {/* Mobile Backdrop */}
+      {mobileSidebarOpen && (
+        <div
+          className="sidebar-backdrop"
+          onClick={() => setMobileSidebarOpen(false)}
+        />
+      )}
+
+      {/* Sidebar Navigation */}
+      <aside className={`app-sidebar ${mobileSidebarOpen ? "open" : ""}`}>
+        <div className="sidebar-brand">
+          <div className="brand-logo-badge">
+            <GraduationCap size={24} color="#ffffff" />
+          </div>
+          <div className="brand-text">
+            <h2>Student AI</h2>
+            <span>Smart Learning OS</span>
+          </div>
+        </div>
+
+        <div className="sidebar-student-card">
+          <div className="student-avatar">
+            {student.name ? student.name.charAt(0).toUpperCase() : "S"}
+          </div>
+          <div className="student-info">
+            <strong>{student.name}</strong>
+            <span>{student.email}</span>
+          </div>
+        </div>
+
+        <nav className="sidebar-menu">
+          <div className="sidebar-nav-group-title">MAIN NAVIGATION</div>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeSection === "dashboard" ? "active" : ""}`}
+            onClick={() => {
+              setActiveSection("dashboard");
+              setMobileSidebarOpen(false);
+            }}
+          >
+            <LayoutDashboard size={19} />
+            <span>Dashboard</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeSection === "study" ? "active" : ""}`}
+            onClick={() => {
+              setActiveSection("study");
+              setMobileSidebarOpen(false);
+            }}
+          >
+            <BookOpen size={19} />
+            <span>Study Materials</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeSection === "ask-ai" ? "active" : ""}`}
+            onClick={() => {
+              setActiveSection("ask-ai");
+              setMobileSidebarOpen(false);
+            }}
+          >
+            <Bot size={19} />
+            <span>Ask AI</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeSection === "pyq" ? "active" : ""}`}
+            onClick={() => {
+              setActiveSection("pyq");
+              setMobileSidebarOpen(false);
+            }}
+          >
+            <FileSearch size={19} />
+            <span>PYQ Analysis</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeSection === "quiz" ? "active" : ""}`}
+            onClick={() => {
+              setActiveSection("quiz");
+              setMobileSidebarOpen(false);
+            }}
+          >
+            <CheckSquare size={19} />
+            <span>Quizzes</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeSection === "performance" ? "active" : ""}`}
+            onClick={() => {
+              setActiveSection("performance");
+              setMobileSidebarOpen(false);
+            }}
+          >
+            <BarChart3 size={19} />
+            <span>Performance</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeSection === "mistakes" ? "active" : ""}`}
+            onClick={() => {
+              setActiveSection("mistakes");
+              setMobileSidebarOpen(false);
+            }}
+          >
+            <AlertTriangle size={19} />
+            <span>My Mistakes</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeSection === "timetable" ? "active" : ""}`}
+            onClick={() => {
+              setActiveSection("timetable");
+              setMobileSidebarOpen(false);
+            }}
+          >
+            <CalendarDays size={19} />
+            <span>Exam Timetable</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeSection === "planner" ? "active" : ""}`}
+            onClick={() => {
+              setActiveSection("planner");
+              setMobileSidebarOpen(false);
+            }}
+          >
+            <Target size={19} />
+            <span>Daily Study Planner</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeSection === "history" ? "active" : ""}`}
+            onClick={() => {
+              setActiveSection("history");
+              setMobileSidebarOpen(false);
+            }}
+          >
+            <History size={19} />
+            <span>Question History</span>
+          </button>
+
+          <div className="sidebar-nav-group-title" style={{ marginTop: "16px" }}>ACCOUNT</div>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeSection === "profile" ? "active" : ""}`}
+            onClick={() => {
+              loadProfileIntoForm(student);
+              setActiveSection("profile");
+              setMobileSidebarOpen(false);
+            }}
+          >
+            <User size={19} />
+            <span>Profile</span>
+          </button>
+
+          <button
+            type="button"
+            className="sidebar-nav-item logout-item"
+            onClick={() => {
+              setMobileSidebarOpen(false);
+              handleLogout();
+            }}
+          >
+            <LogOut size={19} />
+            <span>Logout</span>
+          </button>
+        </nav>
+
+        <div className="sidebar-footer">
+          <small>Agentic Student Assistant &bull; v2.0</small>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="app-main-wrapper">
+        <header className="desktop-top-bar">
+          <div className="current-section-heading">
+            <span className="breadcrumb">Platform / Workspace</span>
+            <h3>
+              {activeSection === "dashboard" && "Dashboard Overview"}
+              {activeSection === "study" && "Study Materials"}
+              {activeSection === "ask-ai" && "Ask AI Tutor"}
+              {activeSection === "pyq" && "Previous Year Questions (PYQ)"}
+              {activeSection === "quiz" && "Interactive Quizzes"}
+              {activeSection === "performance" && "Performance Analytics"}
+              {activeSection === "mistakes" && "Question-Level Mistake Tracking"}
+              {activeSection === "timetable" && "Exam Timetable & Countdown"}
+              {activeSection === "planner" && "Adaptive Daily Study Planner"}
+              {activeSection === "history" && "Question & Answer History"}
+              {activeSection === "profile" && "Student Academic Profile"}
+            </h3>
+          </div>
+
+          <div className="desktop-user-profile-widget">
+            <div className="badge-active-sub">
+              <span>Subject:</span>
+              <strong>{activeSubject || "None Selected"}</strong>
+            </div>
+            <div className="top-user-pill" onClick={() => { loadProfileIntoForm(student); setActiveSection("profile"); }}>
+              <div className="pill-avatar">{student.name ? student.name.charAt(0).toUpperCase() : "S"}</div>
+              <span className="pill-name">{student.name}</span>
             </div>
           </div>
         </header>
 
-        <main>{renderStudentProfile(false)}</main>
+        <main className="content-container">
+          {activeSection === "dashboard" && renderDashboard()}
+          {activeSection === "study" && renderStudyMaterial()}
+          {activeSection === "ask-ai" && renderAskAI()}
+          {activeSection === "pyq" && renderPYQ()}
+          {activeSection === "quiz" && renderQuiz()}
+          {activeSection === "performance" && renderPerformance()}
+          {activeSection === "mistakes" && renderMistakes()}
+          {activeSection === "timetable" && renderExamTimetable()}
+          {activeSection === "planner" && renderStudyPlanner()}
+          {activeSection === "history" && renderHistory()}
+          {activeSection === "profile" && renderStudentProfile(false)}
+        </main>
+
+        <footer className="app-footer">
+          <p>🎓 Agentic AI Student Assistant</p>
+          <span>Learn smarter. Practice better. Improve continuously.</span>
+        </footer>
       </div>
-    );
-  }
-
-  return (
-    <div className="app">
-      {activeSubjectStyles}
-      <header className="app-header">
-        <div className="header-content">
-          <div>
-            <h1>🎓 Agentic AI Student Assistant</h1>
-            <p>Personalized AI-powered learning assistant</p>
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "10px",
-              flexWrap: "wrap",
-            }}
-          >
-            <span style={{ color: "white", fontWeight: 600 }}>
-              👋 {student.name}
-            </span>
-
-            <button
-              className="secondary-button"
-              onClick={openEditProfile}
-            >
-              👤 Profile
-            </button>
-
-            <button className="secondary-button" onClick={handleLogout}>
-              Logout
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <nav className="main-navigation">
-        <button
-          className={
-            activeSection === "dashboard"
-              ? "nav-button active"
-              : "nav-button"
-          }
-          onClick={() => setActiveSection("dashboard")}
-        >
-          🏠 Dashboard
-        </button>
-
-        <button
-          className={
-            activeSection === "study" ? "nav-button active" : "nav-button"
-          }
-          onClick={() => setActiveSection("study")}
-        >
-          📚 Study Material
-        </button>
-
-        <button
-          className={
-            activeSection === "quiz" ? "nav-button active" : "nav-button"
-          }
-          onClick={() => setActiveSection("quiz")}
-        >
-          📝 Quiz
-        </button>
-
-        <button
-          className={
-            activeSection === "performance"
-              ? "nav-button active"
-              : "nav-button"
-          }
-          onClick={() => setActiveSection("performance")}
-        >
-          📊 Performance
-        </button>
-
-        <button
-          className={
-            activeSection === "mistakes" ? "nav-button active" : "nav-button"
-          }
-          onClick={() => setActiveSection("mistakes")}
-        >
-          ❌ My Mistakes
-        </button>
-
-        <button
-          className={
-            activeSection === "pyq" ? "nav-button active" : "nav-button"
-          }
-          onClick={() => setActiveSection("pyq")}
-        >
-          📄 PYQ Analysis
-        </button>
-
-        <button
-          className={
-            activeSection === "history" ? "nav-button active" : "nav-button"
-          }
-          onClick={() => setActiveSection("history")}
-        >
-          📖 History
-        </button>
-      </nav>
-
-      <main>
-        {activeSection === "dashboard" && renderDashboard()}
-        {activeSection === "study" && renderStudyMaterial()}
-        {activeSection === "quiz" && renderQuiz()}
-        {activeSection === "performance" && renderPerformance()}
-        {activeSection === "mistakes" && renderMistakes()}
-        {activeSection === "pyq" && renderPYQ()}
-        {activeSection === "history" && renderHistory()}
-      </main>
-
-      <footer className="app-footer">
-        <p>🎓 Agentic AI Student Assistant</p>
-        <span>Learn smarter. Practice better. Improve continuously.</span>
-      </footer>
     </div>
   );
 }
