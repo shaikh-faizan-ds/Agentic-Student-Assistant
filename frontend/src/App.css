@@ -46,7 +46,7 @@ body {
 }
 
 .sidebar-brand {
-  padding: 22px 20px;
+  padding: 16px 18px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -54,9 +54,9 @@ body {
 }
 
 .brand-logo-badge {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
   background: linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%);
   display: flex;
   align-items: center;
@@ -66,14 +66,14 @@ body {
 
 .brand-text h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 800;
   color: #0f172a;
   letter-spacing: -0.3px;
 }
 
 .brand-text span {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
   color: #64748b;
   text-transform: uppercase;
@@ -81,27 +81,27 @@ body {
 }
 
 .sidebar-student-card {
-  margin: 16px 16px 8px;
-  padding: 12px 14px;
+  margin: 12px 14px 4px;
+  padding: 10px 12px;
   background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
   border: 1px solid #e2e8f0;
-  border-radius: 12px;
+  border-radius: 10px;
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
 .student-avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   background: #4f46e5;
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 800;
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .student-info {
@@ -111,7 +111,7 @@ body {
 }
 
 .student-info strong {
-  font-size: 13px;
+  font-size: 12px;
   color: #0f172a;
   white-space: nowrap;
   overflow: hidden;
@@ -119,7 +119,7 @@ body {
 }
 
 .student-info span {
-  font-size: 11px;
+  font-size: 10px;
   color: #64748b;
   white-space: nowrap;
   overflow: hidden;
@@ -128,16 +128,26 @@ body {
 
 .sidebar-menu {
   flex: 1;
-  padding: 10px 14px;
+  padding: 8px 12px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
+}
+
+/* Slim scrollbar for sidebar if window is short */
+.sidebar-menu::-webkit-scrollbar {
+  width: 4px;
+}
+
+.sidebar-menu::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
 }
 
 .sidebar-nav-group-title {
-  padding: 10px 10px 4px;
-  font-size: 11px;
+  padding: 6px 10px 2px;
+  font-size: 10px;
   font-weight: 800;
   color: #94a3b8;
   letter-spacing: 0.05em;
@@ -146,13 +156,13 @@ body {
 .sidebar-nav-item {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
+  gap: 10px;
+  padding: 8px 12px;
   border: none;
-  border-radius: 10px;
+  border-radius: 8px;
   background: transparent;
   color: #475569;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
@@ -175,7 +185,7 @@ body {
 
 .sidebar-nav-item.logout-item {
   color: #dc2626;
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .sidebar-nav-item.logout-item:hover {
@@ -184,11 +194,11 @@ body {
 }
 
 .sidebar-footer {
-  padding: 14px 20px;
+  padding: 10px 16px;
   border-top: 1px solid #f1f5f9;
   text-align: center;
   color: #94a3b8;
-  font-size: 11px;
+  font-size: 10.5px;
 }
 
 /* ============================================================
