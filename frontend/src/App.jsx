@@ -158,6 +158,43 @@ function App() {
   const [pyqQuizLoading, setPyqQuizLoading] = useState(false);
 
   // ============================================================
+  // Exam Timetable
+  // ============================================================
+
+  const [exams, setExams] = useState([]);
+  const [nextExam, setNextExam] = useState(null);
+  const [examSubject, setExamSubject] = useState("");
+  const [examDate, setExamDate] = useState("");
+  const [examStartTime, setExamStartTime] = useState("");
+  const [examEndTime, setExamEndTime] = useState("");
+  const [examVenue, setExamVenue] = useState("");
+  const [examEditingId, setExamEditingId] = useState(null);
+  const [examLoading, setExamLoading] = useState(false);
+  const [examError, setExamError] = useState("");
+  const [examSuccess, setExamSuccess] = useState("");
+
+  // ============================================================
+  // Adaptive Study Planner
+  // ============================================================
+
+  const [studyPlan, setStudyPlan] = useState(null);
+  const [planTargetMinutes, setPlanTargetMinutes] = useState(120);
+  const [planLoading, setPlanLoading] = useState(false);
+  const [planError, setPlanError] = useState("");
+  const [planSuccess, setPlanSuccess] = useState("");
+
+  // ============================================================
+  // Question-Level Mistake Tracking
+  // ============================================================
+
+  const [mistakes, setMistakes] = useState([]);
+  const [mistakesLoading, setMistakesLoading] = useState(false);
+  const [mistakeSubjectFilter, setMistakeSubjectFilter] = useState("");
+  const [mistakeTopicFilter, setMistakeTopicFilter] = useState("");
+  const [mistakeFrequentTopics, setMistakeFrequentTopics] = useState([]);
+  const [lastQuizResponses, setLastQuizResponses] = useState([]);
+
+  // ============================================================
   // Profile Helpers
   // ============================================================
 
@@ -222,77 +259,146 @@ function App() {
     setPyqAnalysis(null);
     setPyqFile(null);
     setPyqUploadMessage("");
+    setExams([]);
+    setNextExam(null);
+    setExamSubject("");
+    setExamDate("");
+    setExamStartTime("");
+    setExamEndTime("");
+    setExamVenue("");
+    setExamEditingId(null);
+    setExamError("");
+    setExamSuccess("");
+    setStudyPlan(null);
+    setPlanTargetMinutes(120);
+    setPlanError("");
+    setPlanSuccess("");
+    setMistakes([]);
+    setMistakesLoading(false);
+    setMistakeSubjectFilter("");
+    setMistakeTopicFilter("");
+    setMistakeFrequentTopics([]);
+    setLastQuizResponses([]);
   };
 
- const loadStudentData = async (studentId) => {
-  if (!studentId) {
+  const fetchMistakes = async (studentId, subject = "", topic = "") => {
+    if (!studentId) return;
+    setMistakesLoading(true);
+    try {
+      let url = `${API}/mistakes?student_id=${studentId}&incorrect_only=true`;
+      if (subject) url += `&subject=${encodeURIComponent(subject)}`;
+      if (topic) url += `&topic=${encodeURIComponent(topic)}`;
+      const response = await fetch(url);
+      const data = await response.json();
+      if (response.ok && data.status === "success") {
+        setMistakes(data.mistakes || []);
+        setMistakeFrequentTopics(data.frequent_topics || []);
+      }
+    } catch (err) {
+      console.error("Failed to fetch mistakes:", err);
+    } finally {
+      setMistakesLoading(false);
+    }
+  };
+
+  const loadStudentData = async (studentId) => {
+    if (!studentId) {
+      clearStudentData();
+      return;
+    }
+
+    // Clear old student's data before loading the new student's data.
     clearStudentData();
-    return;
-  }
 
-  // Clear old student's data before loading the new student's data.
-  clearStudentData();
+    try {
+      const [
+        materialsResponse,
+        historyResponse,
+        performanceResponse,
+        pyqResponse,
+        examsResponse,
+        nextExamResponse,
+        planResponse,
+        mistakesResponse,
+      ] = await Promise.all([
+        fetch(`${API}/study-materials?student_id=${studentId}`),
+        fetch(`${API}/question-history?student_id=${studentId}`),
+        fetch(`${API}/performance-history?student_id=${studentId}`),
+        fetch(`${API}/pyq-materials?student_id=${studentId}`),
+        fetch(`${API}/exams?student_id=${studentId}`),
+        fetch(`${API}/exams/next?student_id=${studentId}`),
+        fetch(`${API}/study-plan?student_id=${studentId}`),
+        fetch(`${API}/mistakes?student_id=${studentId}&incorrect_only=true`),
+      ]);
 
-  try {
-    const [
-      materialsResponse,
-      historyResponse,
-      performanceResponse,
-      pyqResponse,
-    ] = await Promise.all([
-      fetch(`${API}/study-materials?student_id=${studentId}`),
-      fetch(`${API}/question-history?student_id=${studentId}`),
-      fetch(`${API}/performance-history?student_id=${studentId}`),
-      fetch(`${API}/pyq-materials?student_id=${studentId}`),
-    ]);
+      const materialsData = await materialsResponse.json();
+      const historyData = await historyResponse.json();
+      const performanceData = await performanceResponse.json();
+      const pyqData = await pyqResponse.json();
+      const examsData = await examsResponse.json();
+      const nextExamData = await nextExamResponse.json();
+      const planData = await planResponse.json();
+      const mistakesData = await mistakesResponse.json();
 
-    const materialsData = await materialsResponse.json();
-    const historyData = await historyResponse.json();
-    const performanceData = await performanceResponse.json();
-    const pyqData = await pyqResponse.json();
+      if (
+        materialsResponse.ok &&
+        materialsData.status === "success"
+      ) {
+        const studentMaterials = materialsData.materials || [];
+        setMaterials(studentMaterials);
 
-    if (
-      materialsResponse.ok &&
-      materialsData.status === "success"
-    ) {
-      const studentMaterials = materialsData.materials || [];
-      setMaterials(studentMaterials);
-
-      if (studentMaterials.length > 0) {
-        setSelectedMaterial(studentMaterials[0].filename);
-        setSelectedSubject(studentMaterials[0].subject || "");
+        if (studentMaterials.length > 0) {
+          setSelectedMaterial(studentMaterials[0].filename);
+          setSelectedSubject(studentMaterials[0].subject || "");
+        }
       }
-    }
 
-    if (
-      historyResponse.ok &&
-      historyData.status === "success"
-    ) {
-      const history = [...(historyData.history || [])].reverse();
-      setChatHistory(history);
-    }
-
-    // Load ONLY this student's quiz history
-    if (
-      performanceResponse.ok &&
-      performanceData.status === "success"
-    ) {
-      setPerformanceHistory(
-        performanceData.attempts || []
-      );
-    }
-
-    if (pyqResponse.ok && pyqData.status === "success") {
-      const studentPyqs = pyqData.pyqs || [];
-      setPyqs(studentPyqs);
-      if (studentPyqs.length > 0) {
-        setSelectedPyqId(String(studentPyqs[0].id));
+      if (
+        historyResponse.ok &&
+        historyData.status === "success"
+      ) {
+        const history = [...(historyData.history || [])].reverse();
+        setChatHistory(history);
       }
+
+      // Load ONLY this student's quiz history
+      if (
+        performanceResponse.ok &&
+        performanceData.status === "success"
+      ) {
+        setPerformanceHistory(
+          performanceData.attempts || []
+        );
+      }
+
+      if (pyqResponse.ok && pyqData.status === "success") {
+        const studentPyqs = pyqData.pyqs || [];
+        setPyqs(studentPyqs);
+        if (studentPyqs.length > 0) {
+          setSelectedPyqId(String(studentPyqs[0].id));
+        }
+      }
+
+      if (examsResponse.ok && examsData.status === "success") {
+        setExams(examsData.exams || []);
+      }
+
+      if (nextExamResponse.ok && nextExamData.status === "success") {
+        setNextExam(nextExamData.next_exam || null);
+      }
+
+      if (planResponse.ok && planData.status === "success") {
+        setStudyPlan(planData.plan || null);
+      }
+
+      if (mistakesResponse.ok && mistakesData.status === "success") {
+        setMistakes(mistakesData.mistakes || []);
+        setMistakeFrequentTopics(mistakesData.frequent_topics || []);
+      }
+    } catch (error) {
+      console.error("Could not load student data:", error);
     }
-  } catch (error) {
-    console.error("Could not load student data:", error);
-  }
-};
+  };
 
 // Load only when a logged-in student exists.
 useEffect(() => {
@@ -1030,51 +1136,58 @@ useEffect(() => {
     if (!quiz.length) return;
 
     const results = quiz.map((q) => ({
-      topic: selectedSubject,
+      topic: selectedSubject || "General",
+      subject: selectedSubject || "General",
       question: q.question,
+      selected_answer: selectedAnswers[q.question_number] || "",
+      correct_answer: q.correct_answer || "",
       correct:
         selectedAnswers[q.question_number] === q.correct_answer,
     }));
 
     try {
       const response = await fetch(
-            `${API}/analyze-performance?student_id=${student.id}&material=${encodeURIComponent(
-              quizSourceMaterial || selectedMaterial
-              )}`,
-         {
-           method: "POST",
+        `${API}/analyze-performance?student_id=${student.id}&material=${encodeURIComponent(
+          quizSourceMaterial || selectedMaterial
+        )}`,
+        {
+          method: "POST",
           headers: {
-          "Content-Type": "application/json",
-            },
-           body: JSON.stringify(results),
-            }
-               );
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(results),
+        }
+      );
       const data = await response.json();
 
       if (response.ok && data.status === "success") {
-  setPerformance(data.performance);
-  setWeakTopics(data.weak_topics || []);
-  setRecommendations(data.recommendations || []);
-  setWeakConcepts(data.weak_concepts || []);
+        setPerformance(data.performance);
+        setWeakTopics(data.weak_topics || []);
+        setRecommendations(data.recommendations || []);
+        setWeakConcepts(data.weak_concepts || []);
+        setLastQuizResponses(data.question_responses || []);
 
-  // Add the newly completed quiz to the student's history
-  const newAttempt = {
-    id: data.attempt_id,
-    subject: selectedSubject,
-    material: selectedMaterial,
-    total_questions: data.performance.total_questions,
-    correct_answers: data.performance.correct_answers,
-    incorrect_answers: data.performance.incorrect_answers,
-    score_percentage: data.performance.score_percentage,
-    attempted_at: new Date().toISOString(),
-  };
+        // Refresh mistake tracking list
+        fetchMistakes(student.id);
 
-  setPerformanceHistory((previous) => [
-    newAttempt,
-    ...previous,
-  ]);
+        // Add the newly completed quiz to the student's history
+        const newAttempt = {
+          id: data.attempt_id,
+          subject: selectedSubject,
+          material: selectedMaterial,
+          total_questions: data.performance.total_questions,
+          correct_answers: data.performance.correct_answers,
+          incorrect_answers: data.performance.incorrect_answers,
+          score_percentage: data.performance.score_percentage,
+          attempted_at: new Date().toISOString(),
+        };
 
-  setActiveSection("performance");
+        setPerformanceHistory((previous) => [
+          newAttempt,
+          ...previous,
+        ]);
+
+        setActiveSection("performance");
 
         alert(
           `Quiz completed!\n\nScore: ${data.performance.correct_answers}/${data.performance.total_questions}\nPercentage: ${data.performance.score_percentage}%`
@@ -1355,6 +1468,32 @@ useEffect(() => {
   const renderLogin = () => {
     const isSignup = authMode === "signup";
 
+    const labelStyle = {
+      display: "block",
+      width: "100%",
+      marginBottom: "8px",
+      color: "#172554",
+      fontWeight: 700,
+      fontSize: "15px",
+      lineHeight: 1.4,
+      boxSizing: "border-box",
+    };
+
+    const inputStyle = {
+      display: "block",
+      width: "100%",
+      boxSizing: "border-box",
+      padding: "13px 14px",
+      margin: "0 0 18px 0",
+      border: "1px solid #cbd5e1",
+      borderRadius: "10px",
+      background: "#ffffff",
+      color: "#172554",
+      fontSize: "16px",
+      lineHeight: 1.4,
+      outline: "none",
+    };
+
     return (
       <div
         style={{
@@ -1374,6 +1513,7 @@ useEffect(() => {
             padding: "40px",
             boxShadow: "0 18px 50px rgba(30, 41, 59, 0.12)",
             border: "1px solid #e2e8f0",
+            boxSizing: "border-box",
           }}
         >
           <div style={{ textAlign: "center", marginBottom: "28px" }}>
@@ -1397,7 +1537,13 @@ useEffect(() => {
               {isSignup ? "Create Student Account" : "Student Login"}
             </h1>
 
-            <p style={{ marginTop: "10px", color: "#64748b", lineHeight: 1.6 }}>
+            <p
+              style={{
+                marginTop: "10px",
+                color: "#64748b",
+                lineHeight: 1.6,
+              }}
+            >
               {isSignup
                 ? "Create your account first. We'll ask for your academic details next."
                 : "Login to access your personalized AI learning assistant."}
@@ -1406,7 +1552,7 @@ useEffect(() => {
 
           {!isSignup ? (
             <form onSubmit={handleLogin}>
-              <label className="profile-label">Email</label>
+              <label style={labelStyle}>Email</label>
               <input
                 type="email"
                 value={loginEmail}
@@ -1414,10 +1560,10 @@ useEffect(() => {
                 placeholder="Enter your email"
                 autoComplete="email"
                 className="profile-input"
-                style={{ marginBottom: "18px" }}
+                style={inputStyle}
               />
 
-              <label className="profile-label">Password</label>
+              <label style={labelStyle}>Password</label>
               <input
                 type="password"
                 value={loginPassword}
@@ -1425,7 +1571,7 @@ useEffect(() => {
                 placeholder="Enter your password"
                 autoComplete="current-password"
                 className="profile-input"
-                style={{ marginBottom: "18px" }}
+                style={inputStyle}
               />
 
               {loginError && (
@@ -1453,7 +1599,7 @@ useEffect(() => {
             </form>
           ) : (
             <form onSubmit={handleSignup}>
-              <label className="profile-label">Full Name</label>
+              <label style={labelStyle}>Full Name</label>
               <input
                 type="text"
                 value={signupName}
@@ -1461,10 +1607,10 @@ useEffect(() => {
                 placeholder="Enter your full name"
                 autoComplete="name"
                 className="profile-input"
-                style={{ marginBottom: "18px" }}
+                style={inputStyle}
               />
 
-              <label className="profile-label">Email</label>
+              <label style={labelStyle}>Email</label>
               <input
                 type="email"
                 value={signupEmail}
@@ -1472,10 +1618,10 @@ useEffect(() => {
                 placeholder="Enter your email"
                 autoComplete="email"
                 className="profile-input"
-                style={{ marginBottom: "18px" }}
+                style={inputStyle}
               />
 
-              <label className="profile-label">Password</label>
+              <label style={labelStyle}>Password</label>
               <input
                 type="password"
                 value={signupPassword}
@@ -1483,10 +1629,10 @@ useEffect(() => {
                 placeholder="At least 6 characters"
                 autoComplete="new-password"
                 className="profile-input"
-                style={{ marginBottom: "18px" }}
+                style={inputStyle}
               />
 
-              <label className="profile-label">Confirm Password</label>
+              <label style={labelStyle}>Confirm Password</label>
               <input
                 type="password"
                 value={signupConfirmPassword}
@@ -1494,7 +1640,7 @@ useEffect(() => {
                 placeholder="Re-enter your password"
                 autoComplete="new-password"
                 className="profile-input"
-                style={{ marginBottom: "18px" }}
+                style={inputStyle}
               />
 
               {signupError && (
@@ -1562,6 +1708,222 @@ useEffect(() => {
   };
 
   // ============================================================
+  // Exam Timetable Handlers
+  // ============================================================
+
+  const fetchExams = async (studentId) => {
+    if (!studentId) return;
+    try {
+      const [examsRes, nextRes] = await Promise.all([
+        fetch(`${API}/exams?student_id=${studentId}`),
+        fetch(`${API}/exams/next?student_id=${studentId}`),
+      ]);
+      const examsData = await examsRes.json();
+      const nextData = await nextRes.json();
+      if (examsRes.ok && examsData.status === "success") {
+        setExams(examsData.exams || []);
+      }
+      if (nextRes.ok && nextData.status === "success") {
+        setNextExam(nextData.next_exam || null);
+      }
+    } catch (err) {
+      console.error("Failed to fetch exams:", err);
+    }
+  };
+
+  const handleSaveExam = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    if (!student?.id) return;
+    setExamError("");
+    setExamSuccess("");
+
+    if (!examSubject.trim()) {
+      setExamError("Please select or enter an exam subject.");
+      return;
+    }
+    if (!examDate) {
+      setExamError("Please select a valid exam date.");
+      return;
+    }
+
+    setExamLoading(true);
+    try {
+      if (examEditingId) {
+        const response = await fetch(`${API}/exams/${examEditingId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            student_id: student.id,
+            subject: examSubject.trim(),
+            exam_date: examDate,
+            start_time: examStartTime.trim() || null,
+            end_time: examEndTime.trim() || null,
+            venue: examVenue.trim() || null,
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.detail || "Failed to update exam.");
+        }
+        setExamSuccess("Exam updated successfully!");
+      } else {
+        const response = await fetch(`${API}/exams`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            student_id: student.id,
+            subject: examSubject.trim(),
+            exam_date: examDate,
+            start_time: examStartTime.trim() || null,
+            end_time: examEndTime.trim() || null,
+            venue: examVenue.trim() || null,
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.detail || "Failed to schedule exam.");
+        }
+        setExamSuccess("Exam scheduled successfully!");
+      }
+
+      setExamEditingId(null);
+      setExamSubject("");
+      setExamDate("");
+      setExamStartTime("");
+      setExamEndTime("");
+      setExamVenue("");
+      await fetchExams(student.id);
+    } catch (err) {
+      setExamError(err.message || "Something went wrong.");
+    } finally {
+      setExamLoading(false);
+    }
+  };
+
+  const handleStartEditExam = (exam) => {
+    setExamEditingId(exam.id);
+    setExamSubject(exam.subject || "");
+    setExamDate(exam.exam_date || "");
+    setExamStartTime(exam.start_time || "");
+    setExamEndTime(exam.end_time || "");
+    setExamVenue(exam.venue || "");
+    setExamError("");
+    setExamSuccess("");
+  };
+
+  const handleCancelEditExam = () => {
+    setExamEditingId(null);
+    setExamSubject("");
+    setExamDate("");
+    setExamStartTime("");
+    setExamEndTime("");
+    setExamVenue("");
+    setExamError("");
+    setExamSuccess("");
+  };
+
+  const handleDeleteExam = async (examId) => {
+    if (!student?.id) return;
+    if (!window.confirm("Are you sure you want to delete this exam?")) return;
+    try {
+      const response = await fetch(
+        `${API}/exams/${examId}?student_id=${student.id}`,
+        { method: "DELETE" }
+      );
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.detail || "Failed to delete exam.");
+      }
+      if (examEditingId === examId) {
+        handleCancelEditExam();
+      }
+      await fetchExams(student.id);
+    } catch (err) {
+      alert(err.message || "Could not delete exam.");
+    }
+  };
+
+  // ============================================================
+  // Adaptive Study Planner Handlers
+  // ============================================================
+
+  const fetchStudyPlan = async (studentId) => {
+    if (!studentId) return;
+    try {
+      const response = await fetch(`${API}/study-plan?student_id=${studentId}`);
+      const data = await response.json();
+      if (response.ok && data.status === "success") {
+        setStudyPlan(data.plan || null);
+      }
+    } catch (err) {
+      console.error("Failed to fetch study plan:", err);
+    }
+  };
+
+  const handleGenerateStudyPlan = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    if (!student?.id) return;
+    setPlanError("");
+    setPlanSuccess("");
+    setPlanLoading(true);
+
+    try {
+      const response = await fetch(`${API}/study-plan/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          student_id: student.id,
+          target_minutes: Number(planTargetMinutes) || 120,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.detail || "Failed to generate study plan.");
+      }
+      setStudyPlan(data.plan || null);
+      setPlanSuccess("Adaptive study plan generated successfully!");
+    } catch (err) {
+      setPlanError(err.message || "Failed to generate plan.");
+    } finally {
+      setPlanLoading(false);
+    }
+  };
+
+  const handleToggleTask = async (taskId, currentCompleted) => {
+    if (!student?.id) return;
+
+    // Optimistic UI update
+    setStudyPlan((prev) => {
+      if (!prev || !prev.tasks) return prev;
+      const updatedTasks = prev.tasks.map((t) =>
+        t.id === taskId ? { ...t, completed: !currentCompleted } : t
+      );
+      return { ...prev, tasks: updatedTasks };
+    });
+
+    try {
+      const response = await fetch(`${API}/study-plan/tasks/${taskId}/toggle`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          student_id: student.id,
+          completed: !currentCompleted,
+        }),
+      });
+      const data = await response.json();
+      if (response.ok && data.status === "success") {
+        setStudyPlan(data.plan || null);
+      } else {
+        // Revert on failure
+        fetchStudyPlan(student.id);
+      }
+    } catch (err) {
+      console.error("Failed to toggle task:", err);
+      fetchStudyPlan(student.id);
+    }
+  };
+
+  // ============================================================
   // Dashboard
   // ============================================================
 
@@ -1615,7 +1977,862 @@ useEffect(() => {
             <p>Review your previous AI questions and answers.</p>
             <span className="card-action">View History →</span>
           </div>
+
+          <div
+            className="dashboard-card"
+            style={{ borderLeft: "4px solid #ef4444" }}
+            onClick={() => setActiveSection("mistakes")}
+          >
+            <div className="dashboard-icon">❌</div>
+            <div className="card-number">05</div>
+            <h3>My Mistakes</h3>
+            <p>Track missed questions and target weak areas.</p>
+            <span className="card-action">Review Mistakes →</span>
+          </div>
         </div>
+      </section>
+
+      {/* ============================================================
+          Exam Timetable Section
+          ============================================================ */}
+      <section className="dashboard-section card" style={{ marginTop: "24px" }}>
+        <div className="section-heading">
+          <div>
+            <span className="section-label">ACADEMIC TIMETABLE</span>
+            <h2>📅 Exam Timetable</h2>
+            <p>Manage your upcoming exams and monitor your revision countdown.</p>
+          </div>
+        </div>
+
+        {/* Next Exam Summary Banner */}
+        {nextExam ? (
+          <div
+            style={{
+              padding: "20px 24px",
+              background: "linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)",
+              borderRadius: "16px",
+              color: "white",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "16px",
+              marginBottom: "24px",
+              boxShadow: "0 10px 25px rgba(79, 70, 229, 0.22)",
+            }}
+          >
+            <div>
+              <span
+                style={{
+                  fontSize: "12px",
+                  fontWeight: 800,
+                  letterSpacing: "1px",
+                  background: "rgba(255, 255, 255, 0.2)",
+                  padding: "4px 10px",
+                  borderRadius: "20px",
+                  display: "inline-block",
+                  marginBottom: "8px",
+                }}
+              >
+                ⚡ NEXT UPCOMING EXAM
+              </span>
+              <h3 style={{ margin: "4px 0", fontSize: "24px", color: "white" }}>
+                {nextExam.subject}
+              </h3>
+              <div
+                style={{
+                  display: "flex",
+                  gap: "16px",
+                  fontSize: "14px",
+                  opacity: 0.95,
+                  marginTop: "6px",
+                  flexWrap: "wrap",
+                }}
+              >
+                <span>📅 {nextExam.exam_date}</span>
+                {(nextExam.start_time || nextExam.end_time) && (
+                  <span>
+                    ⏰ {nextExam.start_time || ""}
+                    {nextExam.end_time ? ` - ${nextExam.end_time}` : ""}
+                  </span>
+                )}
+                {nextExam.venue && <span>📍 {nextExam.venue}</span>}
+              </div>
+            </div>
+
+            <div
+              style={{
+                textAlign: "right",
+                background: "rgba(255, 255, 255, 0.15)",
+                padding: "12px 20px",
+                borderRadius: "14px",
+                backdropFilter: "blur(4px)",
+              }}
+            >
+              <div style={{ fontSize: "32px", fontWeight: 800, lineHeight: 1 }}>
+                {nextExam.days_remaining === 0
+                  ? "Today!"
+                  : nextExam.days_remaining === 1
+                  ? "1 Day"
+                  : `${nextExam.days_remaining} Days`}
+              </div>
+              <span style={{ fontSize: "12px", opacity: 0.9, fontWeight: 600 }}>
+                {nextExam.days_remaining === 0 ? "Good luck!" : "Remaining"}
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div
+            style={{
+              padding: "18px",
+              background: "#f8fafc",
+              border: "1px dashed #cbd5e1",
+              borderRadius: "14px",
+              textAlign: "center",
+              marginBottom: "24px",
+              color: "#64748b",
+            }}
+          >
+            <span style={{ fontSize: "24px", display: "block", marginBottom: "6px" }}>🎯</span>
+            <strong>No upcoming exams scheduled.</strong>
+            <p style={{ margin: "4px 0 0", fontSize: "13px" }}>
+              Add your exam dates below to start tracking your revision countdown!
+            </p>
+          </div>
+        )}
+
+        {/* Add/Edit Exam Form */}
+        <div
+          style={{
+            padding: "20px",
+            background: "#f8fafc",
+            border: "1px solid #e2e8f0",
+            borderRadius: "16px",
+            marginBottom: "24px",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              marginBottom: "16px",
+            }}
+          >
+            <h3 style={{ margin: 0, fontSize: "17px", color: "#1e293b" }}>
+              {examEditingId ? "✏️ Edit Scheduled Exam" : "➕ Schedule an Exam"}
+            </h3>
+            {examEditingId && (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={handleCancelEditExam}
+                style={{ padding: "6px 12px", fontSize: "12px" }}
+              >
+                Cancel Edit
+              </button>
+            )}
+          </div>
+
+          {examError && (
+            <div className="error-message" style={{ marginBottom: "14px" }}>
+              {examError}
+            </div>
+          )}
+          {examSuccess && (
+            <div
+              style={{
+                padding: "10px 14px",
+                background: "#ecfdf5",
+                color: "#047857",
+                border: "1px solid #a7f3d0",
+                borderRadius: "10px",
+                fontSize: "13px",
+                marginBottom: "14px",
+                fontWeight: 600,
+              }}
+            >
+              {examSuccess}
+            </div>
+          )}
+
+          <form onSubmit={handleSaveExam}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+                gap: "14px",
+                marginBottom: "16px",
+              }}
+            >
+              <div>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    color: "#475569",
+                    marginBottom: "6px",
+                  }}
+                >
+                  Subject *
+                </label>
+                <select
+                  value={examSubject}
+                  onChange={(e) => setExamSubject(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "10px 14px",
+                    borderRadius: "10px",
+                    border: "1px solid #cbd5e1",
+                    background: "white",
+                    fontSize: "14px",
+                  }}
+                >
+                  <option value="">Select a subject</option>
+                  {(student.subjects || []).filter(Boolean).map((sub, idx) => (
+                    <option key={`${sub}-${idx}`} value={sub}>
+                      {sub}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    color: "#475569",
+                    marginBottom: "6px",
+                  }}
+                >
+                  Exam Date *
+                </label>
+                <input
+                  type="date"
+                  value={examDate}
+                  onChange={(e) => setExamDate(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "10px 14px",
+                    borderRadius: "10px",
+                    border: "1px solid #cbd5e1",
+                    background: "white",
+                    fontSize: "14px",
+                  }}
+                />
+              </div>
+
+              <div>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    color: "#475569",
+                    marginBottom: "6px",
+                  }}
+                >
+                  Start Time (Optional)
+                </label>
+                <input
+                  type="time"
+                  value={examStartTime}
+                  onChange={(e) => setExamStartTime(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "10px 14px",
+                    borderRadius: "10px",
+                    border: "1px solid #cbd5e1",
+                    background: "white",
+                    fontSize: "14px",
+                  }}
+                />
+              </div>
+
+              <div>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    color: "#475569",
+                    marginBottom: "6px",
+                  }}
+                >
+                  End Time (Optional)
+                </label>
+                <input
+                  type="time"
+                  value={examEndTime}
+                  onChange={(e) => setExamEndTime(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "10px 14px",
+                    borderRadius: "10px",
+                    border: "1px solid #cbd5e1",
+                    background: "white",
+                    fontSize: "14px",
+                  }}
+                />
+              </div>
+
+              <div>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    color: "#475569",
+                    marginBottom: "6px",
+                  }}
+                >
+                  Venue (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Hall 204 / Main Auditorium"
+                  value={examVenue}
+                  onChange={(e) => setExamVenue(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "10px 14px",
+                    borderRadius: "10px",
+                    border: "1px solid #cbd5e1",
+                    background: "white",
+                    fontSize: "14px",
+                  }}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end" }}>
+              {examEditingId && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={handleCancelEditExam}
+                  disabled={examLoading}
+                >
+                  Cancel
+                </button>
+              )}
+              <button
+                type="submit"
+                className="primary-button"
+                disabled={examLoading}
+                style={{ padding: "10px 22px" }}
+              >
+                {examLoading
+                  ? "Saving..."
+                  : examEditingId
+                  ? "Update Exam →"
+                  : "Save Exam →"}
+              </button>
+            </div>
+          </form>
+        </div>
+
+        {/* Upcoming Exams List */}
+        <div>
+          <h3 style={{ margin: "0 0 14px", fontSize: "17px", color: "#1e293b" }}>
+            📋 Upcoming & Scheduled Exams ({exams.length})
+          </h3>
+
+          {exams.length === 0 ? (
+            <div
+              style={{
+                padding: "24px",
+                textAlign: "center",
+                color: "#94a3b8",
+                background: "#f8fafc",
+                borderRadius: "12px",
+                border: "1px solid #e2e8f0",
+              }}
+            >
+              No exams added yet. Use the form above to add your exam schedule.
+            </div>
+          ) : (
+            <div style={{ display: "grid", gap: "12px" }}>
+              {exams.map((ex) => {
+                const todayStr = new Date().toISOString().split("T")[0];
+                const isPassed = ex.exam_date < todayStr;
+                const isToday = ex.exam_date === todayStr;
+
+                return (
+                  <div
+                    key={ex.id}
+                    style={{
+                      padding: "16px 20px",
+                      background: isToday ? "#eff6ff" : isPassed ? "#f8fafc" : "white",
+                      border: `1px solid ${
+                        isToday ? "#93c5fd" : isPassed ? "#e2e8f0" : "#cbd5e1"
+                      }`,
+                      borderRadius: "14px",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "14px",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                        <strong
+                          style={{
+                            fontSize: "17px",
+                            color: isPassed ? "#64748b" : "#1e293b",
+                          }}
+                        >
+                          {ex.subject}
+                        </strong>
+                        {isToday ? (
+                          <span
+                            style={{
+                              fontSize: "11px",
+                              fontWeight: 800,
+                              background: "#dbeafe",
+                              color: "#1d4ed8",
+                              padding: "2px 8px",
+                              borderRadius: "10px",
+                            }}
+                          >
+                            TODAY
+                          </span>
+                        ) : isPassed ? (
+                          <span
+                            style={{
+                              fontSize: "11px",
+                              fontWeight: 700,
+                              background: "#f1f5f9",
+                              color: "#64748b",
+                              padding: "2px 8px",
+                              borderRadius: "10px",
+                            }}
+                          >
+                            COMPLETED
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: "14px",
+                          fontSize: "13px",
+                          color: "#64748b",
+                          marginTop: "6px",
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <span>📅 {ex.exam_date}</span>
+                        {(ex.start_time || ex.end_time) && (
+                          <span>
+                            ⏰ {ex.start_time || ""}
+                            {ex.end_time ? ` - ${ex.end_time}` : ""}
+                          </span>
+                        )}
+                        {ex.venue && <span>📍 {ex.venue}</span>}
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                      <button
+                        type="button"
+                        onClick={() => handleStartEditExam(ex)}
+                        className="secondary-button"
+                        style={{ padding: "6px 14px", fontSize: "12px" }}
+                      >
+                        ✏️ Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteExam(ex.id)}
+                        className="secondary-button"
+                        style={{
+                          padding: "6px 14px",
+                          fontSize: "12px",
+                          color: "#dc2626",
+                          borderColor: "#fca5a5",
+                        }}
+                      >
+                        🗑️ Delete
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* ============================================================
+          Adaptive Study Planner Section
+          ============================================================ */}
+      <section className="dashboard-section card" style={{ marginTop: "24px" }}>
+        <div className="section-heading">
+          <div>
+            <span className="section-label">ADAPTIVE REVISION</span>
+            <h2>🎯 Daily Study Planner</h2>
+            <p>
+              Smart, goal-driven study tasks prioritized by exam dates, quiz performance, and PYQs.
+            </p>
+          </div>
+        </div>
+
+        {/* Target Time Budget & Generation Toolbar */}
+        <div
+          style={{
+            padding: "18px 20px",
+            background: "#f8fafc",
+            border: "1px solid #e2e8f0",
+            borderRadius: "14px",
+            marginBottom: "20px",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "14px",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+            <label style={{ fontSize: "13px", fontWeight: 700, color: "#334155" }}>
+              ⏱️ Daily Study Target:
+            </label>
+            <div style={{ display: "flex", gap: "6px" }}>
+              {[60, 90, 120, 180].map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  onClick={() => setPlanTargetMinutes(mins)}
+                  style={{
+                    padding: "6px 12px",
+                    borderRadius: "8px",
+                    border: planTargetMinutes === mins ? "2px solid #4f46e5" : "1px solid #cbd5e1",
+                    background: planTargetMinutes === mins ? "#eef2ff" : "white",
+                    color: planTargetMinutes === mins ? "#4338ca" : "#475569",
+                    fontWeight: planTargetMinutes === mins ? 800 : 600,
+                    fontSize: "12px",
+                    cursor: "pointer",
+                  }}
+                >
+                  {mins}m
+                </button>
+              ))}
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+              <input
+                type="number"
+                min="30"
+                max="480"
+                step="15"
+                value={planTargetMinutes}
+                onChange={(e) => setPlanTargetMinutes(Number(e.target.value) || 30)}
+                style={{
+                  width: "75px",
+                  padding: "6px 10px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                }}
+              />
+              <span style={{ fontSize: "12px", color: "#64748b" }}>mins</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="primary-button"
+            onClick={handleGenerateStudyPlan}
+            disabled={planLoading}
+            style={{ padding: "9px 20px", fontSize: "13px" }}
+          >
+            {planLoading
+              ? "Generating Plan..."
+              : studyPlan
+              ? "🔄 Regenerate Today's Plan"
+              : "⚡ Generate Study Plan"}
+          </button>
+        </div>
+
+        {planError && (
+          <div className="error-message" style={{ marginBottom: "16px" }}>
+            {planError}
+          </div>
+        )}
+        {planSuccess && (
+          <div
+            style={{
+              padding: "10px 14px",
+              background: "#ecfdf5",
+              color: "#047857",
+              border: "1px solid #a7f3d0",
+              borderRadius: "10px",
+              fontSize: "13px",
+              marginBottom: "16px",
+              fontWeight: 600,
+            }}
+          >
+            {planSuccess}
+          </div>
+        )}
+
+        {/* Study Plan Content */}
+        {studyPlan && studyPlan.tasks && studyPlan.tasks.length > 0 ? (
+          <div>
+            {/* Progress & Summary Bar */}
+            {(() => {
+              const totalTasks = studyPlan.tasks.length;
+              const completedTasks = studyPlan.tasks.filter((t) => t.completed).length;
+              const completedMinutes = studyPlan.tasks
+                .filter((t) => t.completed)
+                .reduce((acc, t) => acc + (t.duration_minutes || 0), 0);
+              const progressPct =
+                studyPlan.total_allocated_minutes > 0
+                  ? Math.round((completedMinutes / studyPlan.total_allocated_minutes) * 100)
+                  : 0;
+
+              return (
+                <div
+                  style={{
+                    padding: "16px 20px",
+                    background: "#f1f5f9",
+                    borderRadius: "14px",
+                    marginBottom: "18px",
+                    border: "1px solid #e2e8f0",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: "12px",
+                      marginBottom: "10px",
+                    }}
+                  >
+                    <div>
+                      <strong style={{ fontSize: "15px", color: "#1e293b" }}>
+                        📅 Plan for {studyPlan.plan_date}
+                      </strong>
+                      <span style={{ fontSize: "13px", color: "#64748b", marginLeft: "12px" }}>
+                        Target: {studyPlan.target_minutes}m | Allocated: {studyPlan.total_allocated_minutes}m
+                      </span>
+                    </div>
+                    <div style={{ fontSize: "13px", fontWeight: 700, color: "#334155" }}>
+                      ✅ Completed: {completedTasks}/{totalTasks} tasks ({completedMinutes}m / {studyPlan.total_allocated_minutes}m)
+                    </div>
+                  </div>
+
+                  {/* Progress Bar */}
+                  <div
+                    style={{
+                      height: "8px",
+                      background: "#cbd5e1",
+                      borderRadius: "10px",
+                      overflow: "hidden",
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: `${progressPct}%`,
+                        height: "100%",
+                        background: progressPct === 100 ? "#10b981" : "#4f46e5",
+                        borderRadius: "10px",
+                        transition: "width 0.3s ease",
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Tasks List */}
+            <div style={{ display: "grid", gap: "14px" }}>
+              {studyPlan.tasks.map((task, idx) => {
+                const isCompleted = Boolean(task.completed);
+                const priorityColor =
+                  task.priority === "Urgent"
+                    ? "#ef4444"
+                    : task.priority === "High"
+                    ? "#f97316"
+                    : task.priority === "Medium"
+                    ? "#eab308"
+                    : "#10b981";
+
+                const priorityBg =
+                  task.priority === "Urgent"
+                    ? "#fef2f2"
+                    : task.priority === "High"
+                    ? "#fff7ed"
+                    : task.priority === "Medium"
+                    ? "#fefce8"
+                    : "#ecfdf5";
+
+                return (
+                  <div
+                    key={task.id || idx}
+                    style={{
+                      padding: "18px 20px",
+                      background: isCompleted ? "#f8fafc" : "white",
+                      border: `1px solid ${isCompleted ? "#e2e8f0" : "#cbd5e1"}`,
+                      borderRadius: "14px",
+                      boxShadow: isCompleted ? "none" : "0 2px 6px rgba(0,0,0,0.03)",
+                      transition: "all 0.2s ease",
+                      opacity: isCompleted ? 0.75 : 1,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "flex-start",
+                        gap: "14px",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <div style={{ display: "flex", gap: "12px", alignItems: "flex-start", flex: 1 }}>
+                        <input
+                          type="checkbox"
+                          checked={isCompleted}
+                          onChange={() => handleToggleTask(task.id, isCompleted)}
+                          style={{
+                            marginTop: "4px",
+                            width: "18px",
+                            height: "18px",
+                            cursor: "pointer",
+                            accentColor: "#4f46e5",
+                          }}
+                        />
+                        <div>
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                            <strong
+                              style={{
+                                fontSize: "17px",
+                                color: isCompleted ? "#64748b" : "#0f172a",
+                                textDecoration: isCompleted ? "line-through" : "none",
+                              }}
+                            >
+                              {task.subject}
+                            </strong>
+
+                            <span
+                              style={{
+                                fontSize: "11px",
+                                fontWeight: 800,
+                                background: priorityBg,
+                                color: priorityColor,
+                                border: `1px solid ${priorityColor}40`,
+                                padding: "2px 8px",
+                                borderRadius: "6px",
+                              }}
+                            >
+                              {task.priority === "Urgent" ? "⚡ URGENT" : task.priority.toUpperCase()}
+                            </span>
+
+                            {task.days_remaining !== null && task.days_remaining !== undefined && (
+                              <span
+                                style={{
+                                  fontSize: "11px",
+                                  fontWeight: 700,
+                                  background: "#f1f5f9",
+                                  color: "#475569",
+                                  padding: "2px 8px",
+                                  borderRadius: "6px",
+                                }}
+                              >
+                                📅 Exam in {task.days_remaining}d
+                              </span>
+                            )}
+                          </div>
+
+                          <div
+                            style={{
+                              fontSize: "13px",
+                              fontWeight: 600,
+                              color: "#4338ca",
+                              marginTop: "4px",
+                            }}
+                          >
+                            📌 {task.activity} &bull; <span style={{ color: "#334155" }}>{task.topic}</span>
+                          </div>
+
+                          <div
+                            style={{
+                              fontSize: "12px",
+                              color: "#64748b",
+                              marginTop: "6px",
+                              lineHeight: "1.5",
+                              background: isCompleted ? "transparent" : "#f8fafc",
+                              padding: isCompleted ? "0" : "6px 10px",
+                              borderRadius: "8px",
+                            }}
+                          >
+                            💡 <strong>Why this was recommended:</strong> {task.reason}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div style={{ textAlign: "right", minWidth: "90px" }}>
+                        <span
+                          style={{
+                            fontSize: "13px",
+                            fontWeight: 800,
+                            background: "#e0e7ff",
+                            color: "#3730a3",
+                            padding: "4px 10px",
+                            borderRadius: "10px",
+                            display: "inline-block",
+                          }}
+                        >
+                          ⏱️ {task.duration_minutes}m
+                        </span>
+                        {isCompleted && (
+                          <div style={{ fontSize: "11px", fontWeight: 700, color: "#10b981", marginTop: "4px" }}>
+                            ✓ DONE
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div
+            style={{
+              padding: "28px 20px",
+              background: "#f8fafc",
+              border: "1px dashed #cbd5e1",
+              borderRadius: "14px",
+              textAlign: "center",
+              color: "#64748b",
+            }}
+          >
+            <span style={{ fontSize: "28px", display: "block", marginBottom: "8px" }}>📚</span>
+            <strong style={{ fontSize: "15px", color: "#334155" }}>
+              No study plan generated for today yet.
+            </strong>
+            <p style={{ margin: "6px auto 14px", fontSize: "13px", maxWidth: "480px" }}>
+              Click the button below to synthesize your scheduled exams, past quiz performance, and PYQs into an optimized daily revision schedule.
+            </p>
+            <button
+              type="button"
+              className="primary-button"
+              onClick={handleGenerateStudyPlan}
+              disabled={planLoading}
+              style={{ padding: "9px 22px" }}
+            >
+              {planLoading ? "Generating..." : "⚡ Generate Today's Plan →"}
+            </button>
+          </div>
+        )}
       </section>
 
       <section className="ask-ai-panel">
@@ -1979,6 +3196,103 @@ useEffect(() => {
           </div>
         </div>
       )}
+
+      {/* Latest Quiz Detailed Question Breakdown */}
+      {lastQuizResponses && lastQuizResponses.length > 0 && (
+        <div className="page-card">
+          <span className="section-label">LATEST QUIZ BREAKDOWN</span>
+          <h2>📝 Question-by-Question Review</h2>
+          <p style={{ color: "#64748b", fontSize: "14px" }}>
+            Detailed breakdown of your submitted answers vs. correct answers.
+          </p>
+
+          <div style={{ display: "grid", gap: "14px", marginTop: "18px" }}>
+            {lastQuizResponses.map((item, idx) => {
+              const isCorrect = item.is_correct;
+              return (
+                <div
+                  key={item.id || idx}
+                  style={{
+                    padding: "16px 18px",
+                    borderRadius: "14px",
+                    border: isCorrect ? "1px solid #bbf7d0" : "1px solid #fecaca",
+                    background: isCorrect ? "#f0fdf4" : "#fef2f2",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", flexWrap: "wrap" }}>
+                    <div style={{ flex: 1 }}>
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 800,
+                          padding: "3px 8px",
+                          borderRadius: "6px",
+                          background: isCorrect ? "#dcfce7" : "#fee2e2",
+                          color: isCorrect ? "#15803d" : "#b91c1c",
+                          textTransform: "uppercase",
+                        }}
+                      >
+                        Question {idx + 1} • {item.subject || item.topic}
+                      </span>
+                      <h4 style={{ margin: "8px 0 10px", fontSize: "15px", color: "#1e293b", lineHeight: 1.5 }}>
+                        {item.question_text}
+                      </h4>
+                    </div>
+
+                    <span
+                      style={{
+                        padding: "5px 12px",
+                        borderRadius: "999px",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        background: isCorrect ? "#22c55e" : "#ef4444",
+                        color: "white",
+                      }}
+                    >
+                      {isCorrect ? "✓ Correct" : "✕ Incorrect"}
+                    </span>
+                  </div>
+
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px", marginTop: "8px" }}>
+                    <div
+                      style={{
+                        padding: "10px 12px",
+                        borderRadius: "8px",
+                        background: "white",
+                        border: isCorrect ? "1px solid #86efac" : "1px solid #fca5a5",
+                        fontSize: "13px",
+                      }}
+                    >
+                      <span style={{ color: "#64748b", display: "block", fontSize: "11px", fontWeight: 600 }}>YOUR ANSWER</span>
+                      <strong style={{ color: isCorrect ? "#15803d" : "#b91c1c" }}>
+                        {item.selected_answer || "(No answer selected)"}
+                      </strong>
+                    </div>
+
+                    {!isCorrect && (
+                      <div
+                        style={{
+                          padding: "10px 12px",
+                          borderRadius: "8px",
+                          background: "white",
+                          border: "1px solid #86efac",
+                          fontSize: "13px",
+                        }}
+                      >
+                        <span style={{ color: "#64748b", display: "block", fontSize: "11px", fontWeight: 600 }}>CORRECT ANSWER</span>
+                        <strong style={{ color: "#15803d" }}>
+                          {item.correct_answer}
+                        </strong>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {performanceHistory.length > 0 && (
   <div className="page-card">
     <span className="section-label">QUIZ HISTORY</span>
@@ -2738,6 +4052,304 @@ useEffect(() => {
   );
 
   // ============================================================
+  // My Mistakes
+  // ============================================================
+
+  const renderMistakes = () => {
+    const studentSubjects = (student?.subjects || []).filter(Boolean);
+
+    return (
+      <div className="page-card">
+        <div className="page-title">
+          <span>❌</span>
+          <div>
+            <span className="section-label">ERROR LOG & REMEDIATION</span>
+            <h2>My Mistakes</h2>
+            <p>
+              Review questions answered incorrectly in quizzes, discover repeat patterns, and target your revision.
+            </p>
+          </div>
+        </div>
+
+        {/* Filter Toolbar */}
+        <div
+          style={{
+            padding: "16px 20px",
+            background: "#f8fafc",
+            borderRadius: "14px",
+            border: "1px solid #e2e8f0",
+            marginBottom: "20px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: "14px",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+            <div>
+              <label style={{ fontSize: "12px", fontWeight: 700, color: "#64748b", display: "block", marginBottom: "4px" }}>
+                SUBJECT FILTER
+              </label>
+              <select
+                value={mistakeSubjectFilter}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setMistakeSubjectFilter(val);
+                  fetchMistakes(student.id, val, mistakeTopicFilter);
+                }}
+                style={{
+                  padding: "8px 12px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                }}
+              >
+                <option value="">All Subjects</option>
+                {studentSubjects.map((s, idx) => (
+                  <option key={`${s}-${idx}`} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label style={{ fontSize: "12px", fontWeight: 700, color: "#64748b", display: "block", marginBottom: "4px" }}>
+                SEARCH TOPIC
+              </label>
+              <input
+                type="text"
+                placeholder="Filter by topic keyword..."
+                value={mistakeTopicFilter}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setMistakeTopicFilter(val);
+                  fetchMistakes(student.id, mistakeSubjectFilter, val);
+                }}
+                style={{
+                  padding: "8px 12px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  fontSize: "13px",
+                }}
+              />
+            </div>
+
+            {(mistakeSubjectFilter || mistakeTopicFilter) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMistakeSubjectFilter("");
+                  setMistakeTopicFilter("");
+                  fetchMistakes(student.id, "", "");
+                }}
+                style={{
+                  marginTop: "18px",
+                  padding: "7px 12px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  background: "white",
+                  fontSize: "12px",
+                  cursor: "pointer",
+                  color: "#64748b",
+                  fontWeight: 600,
+                }}
+              >
+                Reset Filters
+              </button>
+            )}
+          </div>
+
+          <div style={{ textAlign: "right" }}>
+            <span
+              style={{
+                fontSize: "13px",
+                fontWeight: 700,
+                padding: "6px 14px",
+                borderRadius: "999px",
+                background: mistakes.length > 0 ? "#fee2e2" : "#ecfdf5",
+                color: mistakes.length > 0 ? "#b91c1c" : "#047857",
+              }}
+            >
+              {mistakes.length} Mistake{mistakes.length !== 1 ? "s" : ""} Recorded
+            </span>
+          </div>
+        </div>
+
+        {/* Frequent Mistake Topics */}
+        {mistakeFrequentTopics && mistakeFrequentTopics.length > 0 && (
+          <div style={{ marginBottom: "22px" }}>
+            <span style={{ fontSize: "12px", fontWeight: 800, color: "#64748b", textTransform: "uppercase", display: "block", marginBottom: "8px" }}>
+              🔥 High-Frequency Mistake Topics
+            </span>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              {mistakeFrequentTopics.map((item, idx) => (
+                <span
+                  key={idx}
+                  style={{
+                    padding: "6px 12px",
+                    borderRadius: "999px",
+                    background: "#fef2f2",
+                    border: "1px solid #fecaca",
+                    color: "#b91c1c",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                  }}
+                >
+                  ⚠️ {item.topic} × {item.count}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Mistakes List */}
+        {mistakesLoading ? (
+          <div style={{ textAlign: "center", padding: "30px", color: "#64748b" }}>
+            Loading mistakes...
+          </div>
+        ) : mistakes.length === 0 ? (
+          <div className="empty-state large-empty" style={{ border: "1px dashed #cbd5e1", borderRadius: "14px", padding: "40px" }}>
+            <span style={{ fontSize: "36px", display: "block", marginBottom: "10px" }}>🎉</span>
+            <h3>No mistakes found!</h3>
+            <p style={{ maxWidth: "420px", margin: "6px auto 16px" }}>
+              {mistakeSubjectFilter || mistakeTopicFilter
+                ? "No mistakes match the selected filters. Try resetting the filters."
+                : "Great job! As you take quizzes and answer questions, any missed questions will appear here for structured revision."}
+            </p>
+            <button className="primary-button" onClick={() => setActiveSection("quiz")}>
+              Take a Quiz →
+            </button>
+          </div>
+        ) : (
+          <div style={{ display: "grid", gap: "16px" }}>
+            {mistakes.map((m, idx) => (
+              <div
+                key={m.id || idx}
+                style={{
+                  padding: "18px 20px",
+                  borderRadius: "14px",
+                  border: "1px solid #fecaca",
+                  background: "#fffaf0",
+                  boxShadow: "0 2px 6px rgba(0,0,0,0.02)",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" }}>
+                  <div>
+                    <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 800,
+                          padding: "3px 8px",
+                          borderRadius: "6px",
+                          background: "#fee2e2",
+                          color: "#b91c1c",
+                        }}
+                      >
+                        {m.subject || "GENERAL"}
+                      </span>
+                      {m.topic && m.topic !== m.subject && (
+                        <span
+                          style={{
+                            fontSize: "11px",
+                            fontWeight: 700,
+                            padding: "3px 8px",
+                            borderRadius: "6px",
+                            background: "#e0e7ff",
+                            color: "#3730a3",
+                          }}
+                        >
+                          Topic: {m.topic}
+                        </span>
+                      )}
+                      <span style={{ fontSize: "11px", color: "#94a3b8" }}>
+                        Quiz Attempt #{m.quiz_attempt_id} • {new Date(m.created_at).toLocaleDateString()}
+                      </span>
+                    </div>
+
+                    <h3 style={{ margin: "10px 0 12px", fontSize: "15px", color: "#1e293b", lineHeight: 1.5 }}>
+                      {m.question_text}
+                    </h3>
+                  </div>
+
+                  <span
+                    style={{
+                      padding: "4px 10px",
+                      borderRadius: "999px",
+                      fontSize: "11px",
+                      fontWeight: 700,
+                      background: "#ef4444",
+                      color: "white",
+                    }}
+                  >
+                    ✕ Incorrect
+                  </span>
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px", marginTop: "8px" }}>
+                  <div
+                    style={{
+                      padding: "12px 14px",
+                      borderRadius: "10px",
+                      background: "#fef2f2",
+                      border: "1px solid #fca5a5",
+                    }}
+                  >
+                    <span style={{ color: "#991b1b", display: "block", fontSize: "11px", fontWeight: 700 }}>
+                      ❌ YOUR SELECTED ANSWER
+                    </span>
+                    <strong style={{ color: "#b91c1c", fontSize: "14px", display: "block", marginTop: "4px" }}>
+                      {m.selected_answer || "(None)"}
+                    </strong>
+                  </div>
+
+                  <div
+                    style={{
+                      padding: "12px 14px",
+                      borderRadius: "10px",
+                      background: "#f0fdf4",
+                      border: "1px solid #86efac",
+                    }}
+                  >
+                    <span style={{ color: "#166534", display: "block", fontSize: "11px", fontWeight: 700 }}>
+                      ✓ CORRECT ANSWER
+                    </span>
+                    <strong style={{ color: "#15803d", fontSize: "14px", display: "block", marginTop: "4px" }}>
+                      {m.correct_answer}
+                    </strong>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    marginTop: "12px",
+                    padding: "8px 12px",
+                    borderRadius: "8px",
+                    background: "#f8fafc",
+                    fontSize: "12px",
+                    color: "#475569",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "6px",
+                  }}
+                >
+                  <span>💡</span>
+                  <span>
+                    <strong>Recommended Review:</strong> Revisit notes on <em>{m.topic || m.subject}</em> and test this concept again in the Quiz tab.
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // ============================================================
   // Main states
   // ============================================================
 
@@ -2869,6 +4481,15 @@ useEffect(() => {
 
         <button
           className={
+            activeSection === "mistakes" ? "nav-button active" : "nav-button"
+          }
+          onClick={() => setActiveSection("mistakes")}
+        >
+          ❌ My Mistakes
+        </button>
+
+        <button
+          className={
             activeSection === "pyq" ? "nav-button active" : "nav-button"
           }
           onClick={() => setActiveSection("pyq")}
@@ -2891,6 +4512,7 @@ useEffect(() => {
         {activeSection === "study" && renderStudyMaterial()}
         {activeSection === "quiz" && renderQuiz()}
         {activeSection === "performance" && renderPerformance()}
+        {activeSection === "mistakes" && renderMistakes()}
         {activeSection === "pyq" && renderPYQ()}
         {activeSection === "history" && renderHistory()}
       </main>

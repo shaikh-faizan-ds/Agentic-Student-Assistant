@@ -1,6 +1,6 @@
 import json
 
-from sqlalchemy import Column, Integer, String, Text, Float, DateTime
+from sqlalchemy import Column, Integer, String, Text, Float, DateTime, Date, Boolean, ForeignKey
 from backend.database import Base
 
 
@@ -76,6 +76,7 @@ class QuizAttempt(Base):
     # When the quiz was completed
     attempted_at = Column(DateTime, nullable=False)
 
+
 class PYQMaterial(Base):
     __tablename__ = "pyq_materials"
 
@@ -94,3 +95,52 @@ class PYQMaterial(Base):
 
     # Extracted text from the PDF
     extracted_text = Column(Text, nullable=True)
+
+
+class Exam(Base):
+    __tablename__ = "exams"
+
+    id = Column(Integer, primary_key=True, index=True)
+    student_id = Column(Integer, nullable=False, index=True)
+    subject = Column(String(150), nullable=False, index=True)
+    exam_date = Column(Date, nullable=False, index=True)
+    start_time = Column(String(50), nullable=True)
+    end_time = Column(String(50), nullable=True)
+    venue = Column(String(255), nullable=True)
+    created_at = Column(DateTime, nullable=False)
+
+
+class StudyPlan(Base):
+    __tablename__ = "study_plans"
+
+    id = Column(Integer, primary_key=True, index=True)
+    student_id = Column(Integer, nullable=False, index=True)
+    plan_date = Column(Date, nullable=False, index=True)
+    target_minutes = Column(Integer, nullable=False, default=120)
+    total_allocated_minutes = Column(Integer, nullable=False, default=0)
+    tasks = Column(Text, nullable=False, default="[]")
+    created_at = Column(DateTime, nullable=False)
+    updated_at = Column(DateTime, nullable=False)
+
+    def get_tasks(self):
+        if not self.tasks:
+            return []
+        try:
+            return json.loads(self.tasks)
+        except (json.JSONDecodeError, TypeError):
+            return []
+
+
+class QuestionResponse(Base):
+    __tablename__ = "question_responses"
+
+    id = Column(Integer, primary_key=True, index=True)
+    student_id = Column(Integer, ForeignKey("students.id"), nullable=False, index=True)
+    quiz_attempt_id = Column(Integer, ForeignKey("quiz_attempts.id"), nullable=False, index=True)
+    question_text = Column(Text, nullable=False)
+    selected_answer = Column(Text, nullable=True)
+    correct_answer = Column(Text, nullable=False)
+    topic = Column(String(150), nullable=True, index=True)
+    subject = Column(String(150), nullable=True, index=True)
+    is_correct = Column(Boolean, nullable=False, index=True)
+    created_at = Column(DateTime, nullable=False)
