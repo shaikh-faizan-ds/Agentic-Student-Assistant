@@ -56,6 +56,41 @@ function App() {
   const [activeSection, setActiveSection] = useState("dashboard");
 
   // ============================================================
+  // Centralized Authenticated Fetch Helper
+  // ============================================================
+
+  const apiFetch = async (url, options = {}) => {
+    let token = null;
+    try {
+      const saved = localStorage.getItem("student");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        token = parsed?.token || null;
+      }
+    } catch (e) {
+      token = null;
+    }
+
+    const headers = { ...(options.headers || {}) };
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(url, { ...options, headers });
+
+    if (response.status === 401) {
+      console.warn("Session expired or unauthorized (401). Logging out...");
+      handleLogout();
+      alert("Your session has expired or is invalid. Please log in again.");
+    } else if (response.status === 403) {
+      console.warn("Forbidden access (403):", url);
+      alert("Access denied: You do not have permission to access this resource.");
+    }
+
+    return response;
+  };
+
+  // ============================================================
   // Student Login
   // ============================================================
 
@@ -288,7 +323,7 @@ function App() {
       let url = `${API}/mistakes?student_id=${studentId}&incorrect_only=true`;
       if (subject) url += `&subject=${encodeURIComponent(subject)}`;
       if (topic) url += `&topic=${encodeURIComponent(topic)}`;
-      const response = await fetch(url);
+      const response = await apiFetch(url);
       const data = await response.json();
       if (response.ok && data.status === "success") {
         setMistakes(data.mistakes || []);
@@ -321,14 +356,14 @@ function App() {
         planResponse,
         mistakesResponse,
       ] = await Promise.all([
-        fetch(`${API}/study-materials?student_id=${studentId}`),
-        fetch(`${API}/question-history?student_id=${studentId}`),
-        fetch(`${API}/performance-history?student_id=${studentId}`),
-        fetch(`${API}/pyq-materials?student_id=${studentId}`),
-        fetch(`${API}/exams?student_id=${studentId}`),
-        fetch(`${API}/exams/next?student_id=${studentId}`),
-        fetch(`${API}/study-plan?student_id=${studentId}`),
-        fetch(`${API}/mistakes?student_id=${studentId}&incorrect_only=true`),
+        apiFetch(`${API}/study-materials?student_id=${studentId}`),
+        apiFetch(`${API}/question-history?student_id=${studentId}`),
+        apiFetch(`${API}/performance-history?student_id=${studentId}`),
+        apiFetch(`${API}/pyq-materials?student_id=${studentId}`),
+        apiFetch(`${API}/exams?student_id=${studentId}`),
+        apiFetch(`${API}/exams/next?student_id=${studentId}`),
+        apiFetch(`${API}/study-plan?student_id=${studentId}`),
+        apiFetch(`${API}/mistakes?student_id=${studentId}&incorrect_only=true`),
       ]);
 
       const materialsData = await materialsResponse.json();
@@ -550,7 +585,28 @@ useEffect(() => {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    let token = null;
+    try {
+      const saved = localStorage.getItem("student");
+      if (saved) {
+        token = JSON.parse(saved)?.token;
+      }
+    } catch (e) {}
+
+    if (token) {
+      try {
+        await fetch(`${API}/students/logout`, {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${token}`
+          }
+        });
+      } catch (err) {
+        console.warn("Backend logout notification failed:", err);
+      }
+    }
+
     localStorage.removeItem("student");
 
     clearStudentData();
@@ -601,7 +657,7 @@ useEffect(() => {
     setProfileError("");
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API}/students/${student.id}/profile`,
         {
           method: "PUT",
@@ -628,7 +684,10 @@ useEffect(() => {
         return;
       }
 
-      const updatedStudent = data.student;
+      const updatedStudent = {
+        ...data.student,
+        token: student.token || data.student.token
+      };
 
       setStudent(updatedStudent);
       localStorage.setItem("student", JSON.stringify(updatedStudent));
@@ -695,7 +754,7 @@ useEffect(() => {
     setAnswer("");
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API}/ask-ai?question=${encodeURIComponent(
           currentQuestion
         )}&material=${encodeURIComponent(
@@ -760,7 +819,7 @@ useEffect(() => {
     formData.append("file", file);
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API}/upload-material?student_id=${student.id}&subject=${encodeURIComponent(
           activeSubject
         )}`,
@@ -820,7 +879,7 @@ useEffect(() => {
     formData.append("file", pyqFile);
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API}/upload-pyq?student_id=${student.id}&subject=${encodeURIComponent(activeSubject)}`,
         { method: "POST", body: formData }
       );
@@ -857,7 +916,7 @@ useEffect(() => {
     setPyqAnalyzing(true);
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API}/analyze-pyq?student_id=${student.id}&pyq_id=${selectedPyqId}`,
         { method: "POST" }
       );
@@ -901,7 +960,7 @@ useEffect(() => {
     setRecommendations([]);
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API}/generate-pyq-quiz?pyq_id=${selectedPyqId}&student_id=${student.id}`,
         { method: "POST" }
       );
@@ -1097,7 +1156,7 @@ useEffect(() => {
     setRecommendations([]);
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API}/generate-quiz?material=${encodeURIComponent(
           selectedMaterial
         )}&subject=${encodeURIComponent(
@@ -1146,7 +1205,7 @@ useEffect(() => {
     }));
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API}/analyze-performance?student_id=${student.id}&material=${encodeURIComponent(
           quizSourceMaterial || selectedMaterial
         )}`,
@@ -1715,8 +1774,8 @@ useEffect(() => {
     if (!studentId) return;
     try {
       const [examsRes, nextRes] = await Promise.all([
-        fetch(`${API}/exams?student_id=${studentId}`),
-        fetch(`${API}/exams/next?student_id=${studentId}`),
+        apiFetch(`${API}/exams?student_id=${studentId}`),
+        apiFetch(`${API}/exams/next?student_id=${studentId}`),
       ]);
       const examsData = await examsRes.json();
       const nextData = await nextRes.json();
@@ -1749,7 +1808,7 @@ useEffect(() => {
     setExamLoading(true);
     try {
       if (examEditingId) {
-        const response = await fetch(`${API}/exams/${examEditingId}`, {
+        const response = await apiFetch(`${API}/exams/${examEditingId}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -1767,7 +1826,7 @@ useEffect(() => {
         }
         setExamSuccess("Exam updated successfully!");
       } else {
-        const response = await fetch(`${API}/exams`, {
+        const response = await apiFetch(`${API}/exams`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -1826,7 +1885,7 @@ useEffect(() => {
     if (!student?.id) return;
     if (!window.confirm("Are you sure you want to delete this exam?")) return;
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API}/exams/${examId}?student_id=${student.id}`,
         { method: "DELETE" }
       );
@@ -1850,7 +1909,7 @@ useEffect(() => {
   const fetchStudyPlan = async (studentId) => {
     if (!studentId) return;
     try {
-      const response = await fetch(`${API}/study-plan?student_id=${studentId}`);
+      const response = await apiFetch(`${API}/study-plan?student_id=${studentId}`);
       const data = await response.json();
       if (response.ok && data.status === "success") {
         setStudyPlan(data.plan || null);
@@ -1868,7 +1927,7 @@ useEffect(() => {
     setPlanLoading(true);
 
     try {
-      const response = await fetch(`${API}/study-plan/generate`, {
+      const response = await apiFetch(`${API}/study-plan/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1902,7 +1961,7 @@ useEffect(() => {
     });
 
     try {
-      const response = await fetch(`${API}/study-plan/tasks/${taskId}/toggle`, {
+      const response = await apiFetch(`${API}/study-plan/tasks/${taskId}/toggle`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

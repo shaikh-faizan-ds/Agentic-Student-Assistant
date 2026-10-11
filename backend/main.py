@@ -7,14 +7,21 @@ import fitz
 from datetime import datetime, date
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Depends, HTTPException, UploadFile, File
+from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Header
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, EmailStr, Field
 
 from backend.database import engine, Base, SessionLocal
-from backend.models import Student, StudyMaterial, QuestionHistory, QuizAttempt, PYQMaterial, Exam, StudyPlan, QuestionResponse
+from backend.models import (
+    Student, StudyMaterial, QuestionHistory, QuizAttempt, PYQMaterial,
+    Exam, StudyPlan, QuestionResponse, StudentSession
+)
+from backend.auth import (
+    create_student_session, revoke_student_session,
+    get_current_student, verify_student_access
+)
 from backend.performance import calculate_performance
 from backend.weak_topic import detect_weak_topics
 from backend.recommendation import generate_recommendations
@@ -237,13 +244,17 @@ def create_student(student: StudentCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(new_student)
 
+    session_token = create_student_session(db, new_student.id)
+
     return {
         "status": "success",
         "message": "Student account created successfully!",
+        "token": session_token,
         "student": {
             "id": new_student.id,
             "name": new_student.name,
             "email": new_student.email,
+            "token": session_token,
             "course": new_student.course,
             "branch": new_student.branch,
             "year": new_student.year,
@@ -276,13 +287,17 @@ def login_student(login_data: StudentLogin, db: Session = Depends(get_db)):
     if not verify_password(login_data.password, student.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email or password.")
 
+    session_token = create_student_session(db, student.id)
+
     return {
         "status": "success",
         "message": "Login successful!",
+        "token": session_token,
         "student": {
             "id": student.id,
             "name": student.name,
             "email": student.email,
+            "token": session_token,
             "course": student.course,
             "branch": student.branch,
             "year": student.year,
@@ -294,12 +309,52 @@ def login_student(login_data: StudentLogin, db: Session = Depends(get_db)):
     }
 
 
+@app.post("/students/logout")
+def logout_student(
+    authorization: str | None = Header(None),
+    current_student: Student = Depends(get_current_student),
+    db: Session = Depends(get_db)
+):
+    if authorization and authorization.lower().startswith("bearer "):
+        raw_token = authorization.split(" ", 1)[1].strip()
+        revoke_student_session(db, raw_token)
+    return {
+        "status": "success",
+        "message": "Logged out successfully. Session revoked."
+    }
+
+
+@app.get("/students/me")
+def get_current_student_profile(
+    current_student: Student = Depends(get_current_student)
+):
+    return {
+        "status": "success",
+        "student": {
+            "id": current_student.id,
+            "name": current_student.name,
+            "email": current_student.email,
+            "course": current_student.course,
+            "branch": current_student.branch,
+            "year": current_student.year,
+            "semester": current_student.semester,
+            "subjects": current_student.get_subjects(),
+            "academic_goal": current_student.academic_goal,
+            "profile_completed": is_profile_complete(current_student)
+        }
+    }
+
+
 @app.put("/students/{student_id}/profile")
 def update_student_profile(
     student_id: int,
     profile: StudentProfileUpdate,
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
+    verify_student_access(current_student, student_id)
+    student = current_student
+
     if not 1 <= profile.year <= 4:
         raise HTTPException(status_code=400, detail="Year must be between 1 and 4.")
 
@@ -326,8 +381,6 @@ def update_student_profile(
             status_code=400,
             detail="Please enter at least one subject."
         )
-
-    student = get_student_or_404(student_id, db)
 
     student.course = profile.course.strip()
     student.branch = profile.branch.strip()
@@ -362,8 +415,13 @@ def update_student_profile(
 
 
 @app.get("/students/{student_id}")
-def get_student_profile(student_id: int, db: Session = Depends(get_db)):
-    student = get_student_or_404(student_id, db)
+def get_student_profile(
+    student_id: int,
+    current_student: Student = Depends(get_current_student),
+    db: Session = Depends(get_db)
+):
+    verify_student_access(current_student, student_id)
+    student = current_student
     return {
         "status": "success",
         "student": {
@@ -382,7 +440,10 @@ def get_student_profile(student_id: int, db: Session = Depends(get_db)):
 
 
 @app.get("/students")
-def get_students(db: Session = Depends(get_db)):
+def get_students(
+    current_student: Student = Depends(get_current_student),
+    db: Session = Depends(get_db)
+):
     students = db.query(Student).all()
     return {
         "count": len(students),
@@ -409,9 +470,11 @@ async def upload_material(
     student_id: int,
     subject: str,
     file: UploadFile = File(...),
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
-    student = get_student_or_404(student_id, db)
+    verify_student_access(current_student, student_id)
+    student = current_student
 
     subject = subject.strip()
     if not subject:
@@ -442,7 +505,7 @@ async def upload_material(
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are allowed.")
 
-    student_upload_dir = os.path.join("uploads", f"student_{student_id}")
+    student_upload_dir = os.path.join("uploads", f"student_{student.id}")
     os.makedirs(student_upload_dir, exist_ok=True)
 
     safe_filename = os.path.basename(file.filename)
@@ -472,7 +535,7 @@ async def upload_material(
         existing_material = (
             db.query(StudyMaterial)
             .filter(
-                StudyMaterial.student_id == student_id,
+                StudyMaterial.student_id == student.id,
                 StudyMaterial.filename == safe_filename
             )
             .first()
@@ -488,7 +551,7 @@ async def upload_material(
             return {
                 "status": "success",
                 "message": "Study material already exists for this student. Existing record updated.",
-                "student_id": student_id,
+                "student_id": student.id,
                 "filename": existing_material.filename,
                 "subject": existing_material.subject,
                 "pages": existing_material.pages,
@@ -497,7 +560,7 @@ async def upload_material(
             }
 
         new_material = StudyMaterial(
-            student_id=student_id,
+            student_id=student.id,
             filename=safe_filename,
             subject=subject,
             path=file_path,
@@ -511,7 +574,7 @@ async def upload_material(
         return {
             "status": "success",
             "message": "Study material uploaded successfully!",
-            "student_id": student_id,
+            "student_id": student.id,
             "filename": new_material.filename,
             "subject": new_material.subject,
             "pages": new_material.pages,
@@ -525,19 +588,23 @@ async def upload_material(
 
 
 @app.get("/study-materials")
-def get_study_materials(student_id: int, db: Session = Depends(get_db)):
-    get_student_or_404(student_id, db)
+def get_study_materials(
+    student_id: int,
+    current_student: Student = Depends(get_current_student),
+    db: Session = Depends(get_db)
+):
+    verify_student_access(current_student, student_id)
 
     materials = (
         db.query(StudyMaterial)
-        .filter(StudyMaterial.student_id == student_id)
+        .filter(StudyMaterial.student_id == current_student.id)
         .order_by(StudyMaterial.id.desc())
         .all()
     )
 
     return {
         "status": "success",
-        "student_id": student_id,
+        "student_id": current_student.id,
         "materials": [
             {
                 "id": material.id,
@@ -557,9 +624,11 @@ def ask_ai(
     material: str,
     subject: str,
     student_id: int,
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
-    student = get_student_or_404(student_id, db)
+    verify_student_access(current_student, student_id)
+    student = current_student
 
     subject = subject.strip()
     student_subjects = [
@@ -581,7 +650,7 @@ def ask_ai(
     selected_material = (
         db.query(StudyMaterial)
         .filter(
-            StudyMaterial.student_id == student_id,
+            StudyMaterial.student_id == student.id,
             StudyMaterial.filename == material
         )
         .first()
@@ -613,7 +682,7 @@ def ask_ai(
         answer = result["answer"]
 
         history = QuestionHistory(
-            student_id=student_id,
+            student_id=student.id,
             question=question,
             answer=answer,
             material=material,
@@ -644,19 +713,23 @@ def ask_ai(
 
 
 @app.get("/question-history")
-def get_question_history(student_id: int, db: Session = Depends(get_db)):
-    get_student_or_404(student_id, db)
+def get_question_history(
+    student_id: int,
+    current_student: Student = Depends(get_current_student),
+    db: Session = Depends(get_db)
+):
+    verify_student_access(current_student, student_id)
 
     history = (
         db.query(QuestionHistory)
-        .filter(QuestionHistory.student_id == student_id)
+        .filter(QuestionHistory.student_id == current_student.id)
         .order_by(QuestionHistory.id.desc())
         .all()
     )
 
     return {
         "status": "success",
-        "student_id": student_id,
+        "student_id": current_student.id,
         "history": [
             {
                 "id": item.id,
@@ -675,9 +748,11 @@ def generate_quiz(
     material: str,
     subject: str,
     student_id: int,
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
-    student = get_student_or_404(student_id, db)
+    verify_student_access(current_student, student_id)
+    student = current_student
 
     subject = subject.strip()
     student_subjects = [
@@ -699,7 +774,7 @@ def generate_quiz(
     selected_material = (
         db.query(StudyMaterial)
         .filter(
-            StudyMaterial.student_id == student_id,
+            StudyMaterial.student_id == student.id,
             StudyMaterial.filename == material
         )
         .first()
@@ -749,7 +824,7 @@ def generate_quiz(
 
         return {
             "status": "success",
-            "student_id": student_id,
+            "student_id": student.id,
             "material": material,
             "subject": subject,
             "questions": questions
@@ -764,15 +839,17 @@ def generate_quiz(
 def generate_pyq_quiz(
     pyq_id: int,
     student_id: int,
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
-    student = get_student_or_404(student_id, db)
+    verify_student_access(current_student, student_id)
+    student = current_student
 
     pyq = (
         db.query(PYQMaterial)
         .filter(
             PYQMaterial.id == pyq_id,
-            PYQMaterial.student_id == student_id
+            PYQMaterial.student_id == student.id
         )
         .first()
     )
@@ -819,7 +896,7 @@ def generate_pyq_quiz(
 
         return {
             "status": "success",
-            "student_id": student_id,
+            "student_id": student.id,
             "pyq_id": pyq.id,
             "material": pyq.filename,
             "subject": pyq.subject,
@@ -839,6 +916,7 @@ def analyze_performance(
     results: list[QuizResult],
     student_id: int | None = None,
     material: str | None = None,
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
     if not results:
@@ -847,22 +925,9 @@ def analyze_performance(
             detail="No quiz results provided."
         )
 
-    if student_id is None:
-        raise HTTPException(
-            status_code=400,
-            detail="student_id is required."
-        )
-
-    # Make sure the student exists
-    student = db.query(Student).filter(
-        Student.id == student_id
-    ).first()
-
-    if not student:
-        raise HTTPException(
-            status_code=404,
-            detail="Student not found."
-        )
+    verify_student_access(current_student, student_id)
+    student = current_student
+    student_id = current_student.id
 
     processed_results = []
     for r in results:
@@ -973,30 +1038,22 @@ def analyze_performance(
 @app.get("/performance-history")
 def get_performance_history(
     student_id: int,
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
-    # Make sure the student exists
-    student = db.query(Student).filter(
-        Student.id == student_id
-    ).first()
-
-    if not student:
-        raise HTTPException(
-            status_code=404,
-            detail="Student not found."
-        )
+    verify_student_access(current_student, student_id)
 
     # Get ONLY this student's quiz attempts
     attempts = (
         db.query(QuizAttempt)
-        .filter(QuizAttempt.student_id == student_id)
+        .filter(QuizAttempt.student_id == current_student.id)
         .order_by(QuizAttempt.attempted_at.desc())
         .all()
     )
 
     return {
         "status": "success",
-        "student_id": student_id,
+        "student_id": current_student.id,
         "attempts": [
             {
                 "id": attempt.id,
@@ -1019,11 +1076,12 @@ def get_student_mistakes(
     subject: str | None = None,
     topic: str | None = None,
     incorrect_only: bool = True,
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
-    get_student_or_404(student_id, db)
+    verify_student_access(current_student, student_id)
 
-    query = db.query(QuestionResponse).filter(QuestionResponse.student_id == student_id)
+    query = db.query(QuestionResponse).filter(QuestionResponse.student_id == current_student.id)
 
     if incorrect_only:
         query = query.filter(QuestionResponse.is_correct == False)
@@ -1051,7 +1109,7 @@ def get_student_mistakes(
 
     return {
         "status": "success",
-        "student_id": student_id,
+        "student_id": current_student.id,
         "total_count": total_reviewed,
         "frequent_topics": frequent_mistake_topics,
         "mistakes": [
@@ -1075,9 +1133,11 @@ async def upload_pyq(
     student_id: int,
     subject: str,
     file: UploadFile = File(...),
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
-    student = get_student_or_404(student_id, db)
+    verify_student_access(current_student, student_id)
+    student = current_student
 
     subject = subject.strip()
 
@@ -1121,7 +1181,7 @@ async def upload_pyq(
     # Separate folder for this student's PYQs
     student_pyq_dir = os.path.join(
         "uploads",
-        f"student_{student_id}",
+        f"student_{student.id}",
         "pyqs"
     )
 
@@ -1162,7 +1222,7 @@ async def upload_pyq(
     existing_pyq = (
         db.query(PYQMaterial)
         .filter(
-            PYQMaterial.student_id == student_id,
+            PYQMaterial.student_id == student.id,
             PYQMaterial.filename == safe_filename
         )
         .first()
@@ -1180,7 +1240,7 @@ async def upload_pyq(
         return {
             "status": "success",
             "message": "PYQ already exists for this student. Existing record updated.",
-            "student_id": student_id,
+            "student_id": student.id,
             "filename": existing_pyq.filename,
             "subject": existing_pyq.subject,
             "pages": existing_pyq.pages,
@@ -1190,7 +1250,7 @@ async def upload_pyq(
 
     # Create new PYQ record
     new_pyq = PYQMaterial(
-        student_id=student_id,
+        student_id=student.id,
         subject=subject,
         filename=safe_filename,
         path=file_path,
@@ -1205,7 +1265,7 @@ async def upload_pyq(
     return {
         "status": "success",
         "message": "PYQ uploaded successfully!",
-        "student_id": student_id,
+        "student_id": student.id,
         "pyq_id": new_pyq.id,
         "filename": new_pyq.filename,
         "subject": new_pyq.subject,
@@ -1217,15 +1277,17 @@ async def upload_pyq(
 def analyze_uploaded_pyq(
     student_id: int,
     pyq_id: int,
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
-    student = get_student_or_404(student_id, db)
+    verify_student_access(current_student, student_id)
+    student = current_student
 
     pyq = (
         db.query(PYQMaterial)
         .filter(
             PYQMaterial.id == pyq_id,
-            PYQMaterial.student_id == student_id
+            PYQMaterial.student_id == current_student.id
         )
         .first()
     )
@@ -1246,7 +1308,7 @@ def analyze_uploaded_pyq(
 
     return {
         "status": "success",
-        "student_id": student_id,
+        "student_id": current_student.id,
         "pyq_id": pyq.id,
         "subject": pyq.subject,
         "filename": pyq.filename,
@@ -1257,13 +1319,14 @@ def analyze_uploaded_pyq(
 def get_pyq_materials(
     student_id: int,
     subject: str | None = None,
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
-    student = get_student_or_404(student_id, db)
+    verify_student_access(current_student, student_id)
 
     query = (
         db.query(PYQMaterial)
-        .filter(PYQMaterial.student_id == student_id)
+        .filter(PYQMaterial.student_id == current_student.id)
     )
 
     if subject:
@@ -1277,7 +1340,7 @@ def get_pyq_materials(
 
     return {
         "status": "success",
-        "student_id": student_id,
+        "student_id": current_student.id,
         "pyqs": [
             {
                 "id": pyq.id,
@@ -1315,9 +1378,11 @@ class ExamUpdate(BaseModel):
 @app.post("/exams")
 def create_exam(
     exam_data: ExamCreate,
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
-    student = get_student_or_404(exam_data.student_id, db)
+    verify_student_access(current_student, exam_data.student_id)
+    student = current_student
 
     subject = exam_data.subject.strip()
     if not subject:
@@ -1337,7 +1402,7 @@ def create_exam(
     )
 
     new_exam = Exam(
-        student_id=exam_data.student_id,
+        student_id=current_student.id,
         subject=matched_subject,
         exam_date=exam_data.exam_date,
         start_time=exam_data.start_time.strip() if exam_data.start_time and exam_data.start_time.strip() else None,
@@ -1369,20 +1434,21 @@ def create_exam(
 @app.get("/exams")
 def get_student_exams(
     student_id: int,
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
-    get_student_or_404(student_id, db)
+    verify_student_access(current_student, student_id)
 
     exams = (
         db.query(Exam)
-        .filter(Exam.student_id == student_id)
+        .filter(Exam.student_id == current_student.id)
         .order_by(Exam.exam_date.asc(), Exam.start_time.asc())
         .all()
     )
 
     return {
         "status": "success",
-        "student_id": student_id,
+        "student_id": current_student.id,
         "exams": [
             {
                 "id": exam.id,
@@ -1402,14 +1468,15 @@ def get_student_exams(
 @app.get("/exams/next")
 def get_next_exam(
     student_id: int,
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
-    get_student_or_404(student_id, db)
+    verify_student_access(current_student, student_id)
     today = date.today()
 
     next_exam = (
         db.query(Exam)
-        .filter(Exam.student_id == student_id, Exam.exam_date >= today)
+        .filter(Exam.student_id == current_student.id, Exam.exam_date >= today)
         .order_by(Exam.exam_date.asc(), Exam.start_time.asc())
         .first()
     )
@@ -1417,7 +1484,7 @@ def get_next_exam(
     if not next_exam:
         return {
             "status": "success",
-            "student_id": student_id,
+            "student_id": current_student.id,
             "next_exam": None
         }
 
@@ -1425,7 +1492,7 @@ def get_next_exam(
 
     return {
         "status": "success",
-        "student_id": student_id,
+        "student_id": current_student.id,
         "next_exam": {
             "id": next_exam.id,
             "student_id": next_exam.student_id,
@@ -1444,9 +1511,10 @@ def get_next_exam(
 def update_exam(
     exam_id: int,
     exam_data: ExamUpdate,
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
-    get_student_or_404(exam_data.student_id, db)
+    verify_student_access(current_student, exam_data.student_id)
 
     exam = db.query(Exam).filter(Exam.id == exam_id).first()
     if not exam:
@@ -1455,7 +1523,7 @@ def update_exam(
             detail="Exam not found."
         )
 
-    if exam.student_id != exam_data.student_id:
+    if exam.student_id != current_student.id:
         raise HTTPException(
             status_code=403,
             detail="You are not authorized to update this exam."
@@ -1505,9 +1573,10 @@ def update_exam(
 def delete_exam(
     exam_id: int,
     student_id: int,
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
-    get_student_or_404(student_id, db)
+    verify_student_access(current_student, student_id)
 
     exam = db.query(Exam).filter(Exam.id == exam_id).first()
     if not exam:
@@ -1516,7 +1585,7 @@ def delete_exam(
             detail="Exam not found."
         )
 
-    if exam.student_id != student_id:
+    if exam.student_id != current_student.id:
         raise HTTPException(
             status_code=403,
             detail="You are not authorized to delete this exam."
@@ -1548,21 +1617,22 @@ class ToggleTaskRequest(BaseModel):
 @app.get("/study-plan")
 def get_study_plan(
     student_id: int,
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
-    get_student_or_404(student_id, db)
+    verify_student_access(current_student, student_id)
     today = date.today()
 
     plan = (
         db.query(StudyPlan)
-        .filter(StudyPlan.student_id == student_id, StudyPlan.plan_date == today)
+        .filter(StudyPlan.student_id == current_student.id, StudyPlan.plan_date == today)
         .first()
     )
 
     if not plan:
         plan = (
             db.query(StudyPlan)
-            .filter(StudyPlan.student_id == student_id)
+            .filter(StudyPlan.student_id == current_student.id)
             .order_by(StudyPlan.plan_date.desc(), StudyPlan.id.desc())
             .first()
         )
@@ -1570,13 +1640,13 @@ def get_study_plan(
     if not plan:
         return {
             "status": "success",
-            "student_id": student_id,
+            "student_id": current_student.id,
             "plan": None
         }
 
     return {
         "status": "success",
-        "student_id": student_id,
+        "student_id": current_student.id,
         "plan": {
             "id": plan.id,
             "plan_date": plan.plan_date.isoformat(),
@@ -1592,12 +1662,13 @@ def get_study_plan(
 @app.post("/study-plan/generate")
 def generate_study_plan_endpoint(
     req: GeneratePlanRequest,
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
-    get_student_or_404(req.student_id, db)
+    verify_student_access(current_student, req.student_id)
 
     plan_data = generate_adaptive_study_plan(
-        student_id=req.student_id,
+        student_id=current_student.id,
         target_minutes=req.target_minutes or 120,
         db=db
     )
@@ -1606,7 +1677,7 @@ def generate_study_plan_endpoint(
 
     existing_plan = (
         db.query(StudyPlan)
-        .filter(StudyPlan.student_id == req.student_id, StudyPlan.plan_date == today)
+        .filter(StudyPlan.student_id == current_student.id, StudyPlan.plan_date == today)
         .first()
     )
 
@@ -1620,7 +1691,7 @@ def generate_study_plan_endpoint(
         saved_plan = existing_plan
     else:
         new_plan = StudyPlan(
-            student_id=req.student_id,
+            student_id=current_student.id,
             plan_date=today,
             target_minutes=plan_data["target_minutes"],
             total_allocated_minutes=plan_data["total_allocated_minutes"],
@@ -1653,13 +1724,14 @@ def generate_study_plan_endpoint(
 def toggle_study_task(
     task_id: str,
     req: ToggleTaskRequest,
+    current_student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
-    get_student_or_404(req.student_id, db)
+    verify_student_access(current_student, req.student_id)
 
     plan = (
         db.query(StudyPlan)
-        .filter(StudyPlan.student_id == req.student_id)
+        .filter(StudyPlan.student_id == current_student.id)
         .order_by(StudyPlan.plan_date.desc(), StudyPlan.id.desc())
         .first()
     )

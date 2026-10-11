@@ -143,4 +143,16 @@ class QuestionResponse(Base):
     topic = Column(String(150), nullable=True, index=True)
     subject = Column(String(150), nullable=True, index=True)
     is_correct = Column(Boolean, nullable=False, index=True)
-    created_at = Column(DateTime, nullable=False)
+    created_at = Column(DateTime, nullable=False)
+
+
+class StudentSession(Base):
+    __tablename__ = "student_sessions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    student_id = Column(Integer, ForeignKey("students.id"), nullable=False, index=True)
+    token_hash = Column(String(64), nullable=False, unique=True, index=True)
+    created_at = Column(DateTime, nullable=False)
+    expires_at = Column(DateTime, nullable=False, index=True)
+    revoked_at = Column(DateTime, nullable=True, index=True)
+
