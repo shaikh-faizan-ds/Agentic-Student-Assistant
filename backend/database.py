@@ -24,6 +24,10 @@ if not DATABASE_URL:
         "DATABASE_URL environment variable is not set."
     )
 
+# Render provides postgres:// which SQLAlchemy 2.0 requires as postgresql://
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+
 
 # -----------------------------
 # Database Engine
