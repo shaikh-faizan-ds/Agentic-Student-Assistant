@@ -41,7 +41,10 @@ import {
 } from "lucide-react";
 import "./App.css";
 
-const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+const rawApiUrl = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+const API = rawApiUrl.startsWith("http://") || rawApiUrl.startsWith("https://")
+  ? rawApiUrl.replace(/\/$/, "")
+  : `https://${rawApiUrl.replace(/\/$/, "")}`;
 
 const activeSubjectStyles = (
   <style>{`
