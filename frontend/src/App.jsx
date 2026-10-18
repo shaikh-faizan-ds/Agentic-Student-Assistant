@@ -41,10 +41,24 @@ import {
 } from "lucide-react";
 import "./App.css";
 
-const rawApiUrl = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
-const API = rawApiUrl.startsWith("http://") || rawApiUrl.startsWith("https://")
-  ? rawApiUrl.replace(/\/$/, "")
-  : `https://${rawApiUrl.replace(/\/$/, "")}`;
+const rawApiUrl = (import.meta.env.VITE_API_URL || "").trim();
+let computedApi = "http://127.0.0.1:8000";
+
+if (rawApiUrl) {
+  let url = rawApiUrl;
+  if (!url.startsWith("http://") && !url.startsWith("https://")) {
+    url = `https://${url}`;
+  }
+  url = url.replace(/\/$/, "");
+  if (url.includes("agentic-student-assistant-backend") && !url.includes(".onrender.com")) {
+    url = `${url}.onrender.com`;
+  }
+  computedApi = url;
+} else if (typeof window !== "undefined" && window.location.hostname.includes("onrender.com")) {
+  computedApi = "https://agentic-student-assistant-backend.onrender.com";
+}
+
+const API = computedApi;
 
 const activeSubjectStyles = (
   <style>{`

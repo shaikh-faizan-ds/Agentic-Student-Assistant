@@ -36,10 +36,7 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_API_URL
-        fromService:
-          type: web
-          name: agentic-student-assistant-backend
-          property: host
+        value: https://agentic-student-assistant-backend.onrender.com
 
 databases:
   # ------------------------------------------------------------
