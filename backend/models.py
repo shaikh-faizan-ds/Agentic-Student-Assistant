@@ -73,6 +73,9 @@ class QuizAttempt(Base):
     incorrect_answers = Column(Integer, nullable=False)
     score_percentage = Column(Float, nullable=False)
 
+    # Phase 6: Quiz configuration (Difficulty Level: Easy, Medium, Hard, Mixed)
+    difficulty = Column(String(50), nullable=True, default="Mixed")
+
     # When the quiz was completed
     attempted_at = Column(DateTime, nullable=False)
 
@@ -155,4 +158,28 @@ class StudentSession(Base):
     created_at = Column(DateTime, nullable=False)
     expires_at = Column(DateTime, nullable=False, index=True)
     revoked_at = Column(DateTime, nullable=True, index=True)
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    student_id = Column(Integer, ForeignKey("students.id"), nullable=False, index=True)
+    title = Column(String(255), nullable=False, default="New Conversation")
+    subject = Column(String(150), nullable=True, index=True)
+    material = Column(String(255), nullable=True)
+    created_at = Column(DateTime, nullable=False)
+    updated_at = Column(DateTime, nullable=False)
+
+
+class ConversationMessage(Base):
+    __tablename__ = "conversation_messages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    conversation_id = Column(Integer, ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False, index=True)
+    student_id = Column(Integer, ForeignKey("students.id"), nullable=False, index=True)
+    role = Column(String(50), nullable=False)  # "user" or "assistant"
+    content = Column(Text, nullable=False)
+    created_at = Column(DateTime, nullable=False)
+
 

@@ -23,8 +23,9 @@ class FAISSStore:
             dimension
         )
 
-        # Store original text chunks
+        # Store original text chunks and associated metadata
         self.chunks = []
+        self.metadata = []
 
 
     # -----------------------------
@@ -34,11 +35,12 @@ class FAISSStore:
     def add_embeddings(
         self,
         embeddings,
-        text_chunks
+        text_chunks,
+        metadata_list=None
     ):
         """
-        Add embedding vectors and their
-        corresponding text chunks.
+        Add embedding vectors, their corresponding text chunks,
+        and optional metadata dictionaries.
         """
 
         embeddings = np.asarray(
@@ -64,6 +66,12 @@ class FAISSStore:
             text_chunks
         )
 
+        # Store metadata
+        if metadata_list is not None:
+            self.metadata.extend(metadata_list)
+        else:
+            self.metadata.extend([{} for _ in text_chunks])
+
 
     # -----------------------------
     # Search
@@ -72,11 +80,13 @@ class FAISSStore:
     def search(
         self,
         query_embedding,
-        top_k=3
+        top_k=3,
+        filter_metadata=None
     ):
         """
-        Search for the most relevant
-        text chunks.
+        Search for the most relevant text chunks.
+        Supports optional metadata filtering:
+        filter_metadata: dict of key-value pairs (e.g. {"student_id": 1, "subject": "RM"})
         """
 
         if self.index.ntotal == 0:
@@ -92,16 +102,12 @@ class FAISSStore:
             query_embedding
         )
 
-        # Don't request more results
-        # than available vectors
-        top_k = min(
-            top_k,
-            self.index.ntotal
-        )
+        # If metadata filtering is requested, we retrieve more candidates first to satisfy top_k
+        fetch_k = self.index.ntotal if filter_metadata else min(max(top_k * 3, 10), self.index.ntotal)
 
         scores, indices = self.index.search(
             query_embedding,
-            top_k
+            fetch_k
         )
 
         results = []
@@ -110,12 +116,32 @@ class FAISSStore:
             scores[0],
             indices[0]
         ):
+            if index != -1 and index < len(self.chunks):
+                meta = self.metadata[index] if index < len(self.metadata) else {}
 
-            if index != -1:
+                # Check metadata match
+                if filter_metadata:
+                    match = True
+                    for k, v in filter_metadata.items():
+                        if v is not None and str(meta.get(k, "")).strip().lower() != str(v).strip().lower():
+                            match = False
+                            break
+                    if not match:
+                        continue
 
-                results.append({
+                res_dict = {
                     "score": float(score),
                     "text": self.chunks[index]
-                })
+                }
+                if meta:
+                    res_dict["metadata"] = meta
+                    res_dict["source"] = meta.get("filename")
+                    res_dict["page"] = meta.get("page")
+                    res_dict["unit"] = meta.get("unit")
+
+                results.append(res_dict)
+
+                if len(results) >= top_k:
+                    break
 
         return results

@@ -1,5 +1,6 @@
 import json
 from datetime import date, datetime
+from typing import Optional, Dict, Any, List
 from sqlalchemy.orm import Session
 
 from backend.models import Student, Exam, QuizAttempt, PYQMaterial, StudyMaterial, QuestionResponse
@@ -159,14 +160,16 @@ def calculate_subject_priority(
 def generate_adaptive_study_plan(
     student_id: int,
     target_minutes: int,
-    db: Session
+    db: Session,
+    today: date | None = None
 ) -> dict:
     """
     Generate an adaptive daily study plan strictly within the student's
     target daily minutes budget, personalized by exams, quiz weaknesses,
     study materials, and PYQ patterns.
     """
-    today = date.today()
+    if today is None:
+        today = date.today()
     target_minutes = max(30, min(target_minutes or 120, 480))
 
     student = db.query(Student).filter(Student.id == student_id).first()
@@ -248,6 +251,16 @@ def generate_adaptive_study_plan(
         if exam.subject and exam.subject.strip():
             subject_map.setdefault(exam.subject.strip().lower(), exam.subject.strip())
 
+    # Subjects with quizzes
+    for q in all_quizzes:
+        if q.subject and q.subject.strip():
+            subject_map.setdefault(q.subject.strip().lower(), q.subject.strip())
+
+    # Subjects with mistakes
+    for m in all_mistakes:
+        if m.subject and m.subject.strip():
+            subject_map.setdefault(m.subject.strip().lower(), m.subject.strip())
+
     candidate_subjects = list(subject_map.values())
 
     if not candidate_subjects:
@@ -288,9 +301,9 @@ def generate_adaptive_study_plan(
     # 120m -> 3-4 tasks (30m-45m each)
     # 180m -> 4-5 tasks (30m-45m each)
 
-    # Filter out empty profile subjects if there are sufficient subjects with materials/exams/quizzes
-    active_subjects = [s for s in scored_subjects if s["has_materials"] or s["exam"] or s["attempts_count"] > 0]
-    unstudied_subjects = [s for s in scored_subjects if not s["has_materials"] and not s["exam"] and s["attempts_count"] == 0]
+    # Filter out empty profile subjects if there are sufficient subjects with materials/exams/quizzes/mistakes
+    active_subjects = [s for s in scored_subjects if s["has_materials"] or s["exam"] or s["attempts_count"] > 0 or s["mistake_count"] > 0]
+    unstudied_subjects = [s for s in scored_subjects if not s["has_materials"] and not s["exam"] and s["attempts_count"] == 0 and s["mistake_count"] == 0]
 
     # Target number of tasks
     if target_minutes <= 60:
@@ -450,4 +463,128 @@ def generate_adaptive_study_plan(
         "summary": summary,
         "tasks": tasks
     }
+
+
+def update_study_plan_reactively(
+    student_id: int,
+    db: Session,
+    trigger_event: str = "activity_update",
+    target_minutes: Optional[int] = None
+):
+    """
+    Feature 3: Automatically recalculates or updates the student's adaptive study plan
+    whenever new quizzes, remedial sessions, exams, study materials, or PYQs are updated.
+    Preserves completed tasks and the daily target budget, while re-evaluating pending tasks.
+    """
+    from backend.models import StudyPlan
+
+    today = date.today()
+    existing_plan = (
+        db.query(StudyPlan)
+        .filter(StudyPlan.student_id == student_id, StudyPlan.plan_date == today)
+        .first()
+    )
+
+    if target_minutes is None:
+        target_minutes = existing_plan.target_minutes if existing_plan else 120
+    else:
+        if existing_plan:
+            existing_plan.target_minutes = target_minutes
+
+    if not existing_plan:
+        # Generate fresh plan based on latest signals
+        new_plan_data = generate_adaptive_study_plan(
+            student_id=student_id,
+            target_minutes=target_minutes,
+            db=db,
+            today=today
+        )
+        plan_record = StudyPlan(
+            student_id=student_id,
+            plan_date=today,
+            target_minutes=new_plan_data["target_minutes"],
+            total_allocated_minutes=new_plan_data["total_allocated_minutes"],
+            tasks=json.dumps(new_plan_data["tasks"]),
+            created_at=datetime.now(),
+            updated_at=datetime.now()
+        )
+        db.add(plan_record)
+        db.commit()
+        db.refresh(plan_record)
+        return plan_record
+
+    # If plan already exists today:
+    existing_tasks = existing_plan.get_tasks() or []
+    completed_tasks = [t for t in existing_tasks if t.get("completed") is True]
+    completed_subjects = {t.get("subject", "").strip().lower() for t in completed_tasks}
+    completed_duration = sum(t.get("duration_minutes", 0) for t in completed_tasks)
+
+    # Remaining time budget for pending tasks
+    remaining_minutes = max(0, target_minutes - completed_duration)
+
+    if remaining_minutes <= 0:
+        # Student already completed tasks reaching or exceeding target! Keep completed tasks.
+        existing_plan.tasks = json.dumps(completed_tasks)
+        existing_plan.total_allocated_minutes = completed_duration
+        existing_plan.updated_at = datetime.now()
+        db.commit()
+        db.refresh(existing_plan)
+        return existing_plan
+
+    # Generate fresh prioritization candidate tasks for remaining time
+    new_plan_data = generate_adaptive_study_plan(
+        student_id=student_id,
+        target_minutes=remaining_minutes,
+        db=db,
+        today=today
+    )
+    candidate_pending = new_plan_data.get("tasks", [])
+
+    # Filter candidates to avoid duplicating subjects that are already completed
+    filtered_pending = []
+    seen_pending_subjects = set()
+    for task in candidate_pending:
+        s_norm = task.get("subject", "").strip().lower()
+        # Avoid duplicate of already completed subject if other subjects exist
+        if s_norm in completed_subjects and len(candidate_pending) > len(completed_tasks):
+            continue
+        if s_norm in seen_pending_subjects:
+            continue
+        seen_pending_subjects.add(s_norm)
+        filtered_pending.append(task)
+
+    # If all candidate tasks were filtered out, allow non-completed candidate tasks
+    if not filtered_pending:
+        for task in candidate_pending:
+            if not task.get("completed"):
+                filtered_pending.append(task)
+
+    # Rebalance durations of pending tasks so total_allocated does not exceed target_minutes
+    if filtered_pending:
+        slot_cnt = len(filtered_pending)
+        base_dur = remaining_minutes // slot_cnt
+        remainder = remaining_minutes % slot_cnt
+        for idx, pt in enumerate(filtered_pending):
+            dur = max(15, base_dur + (1 if idx < remainder else 0))
+            pt["duration_minutes"] = dur
+
+    # Re-index pending tasks cleanly following completed tasks
+    merged_tasks = list(completed_tasks)
+    start_idx = len(merged_tasks) + 1
+    for pt in filtered_pending:
+        pt["id"] = f"task_{student_id}_{start_idx}"
+        pt["completed"] = False
+        merged_tasks.append(pt)
+        start_idx += 1
+
+    total_allocated = sum(t.get("duration_minutes", 0) for t in merged_tasks)
+
+    existing_plan.tasks = json.dumps(merged_tasks)
+    existing_plan.total_allocated_minutes = total_allocated
+    existing_plan.updated_at = datetime.now()
+    db.commit()
+    db.refresh(existing_plan)
+    return existing_plan
+
+
 

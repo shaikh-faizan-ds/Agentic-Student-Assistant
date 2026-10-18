@@ -14,7 +14,30 @@ import {
   Menu,
   X,
   History,
-  GraduationCap
+  GraduationCap,
+  MessageSquare,
+  Plus,
+  Trash2,
+  FileText,
+  FolderOpen,
+  Flame,
+  CheckCircle2,
+  XCircle,
+  HelpCircle,
+  Calendar,
+  MapPin,
+  Edit3,
+  Zap,
+  Lightbulb,
+  Pin,
+  RefreshCw,
+  TrendingUp,
+  Award,
+  Layers,
+  Sparkles,
+  Sliders,
+  Check,
+  Clock
 } from "lucide-react";
 import "./App.css";
 
@@ -67,6 +90,426 @@ const activeSubjectStyles = (
     }
   `}</style>
 );
+
+// ============================================================
+// Phase 6: Robust Source Formatter (Prevents [object Object])
+const formatSources = (sources, sourceCitations = []) => {
+  const citations = [];
+  const seen = new Set();
+
+  const addCitation = (raw) => {
+    if (!raw) return;
+    let label = "";
+
+    if (typeof raw === "string") {
+      const trimmed = raw.trim();
+      if (!trimmed || trimmed === "[object Object]" || trimmed === "object Object") return;
+      label = trimmed;
+    } else if (typeof raw === "object") {
+      const meta = raw.metadata || {};
+      const fname = meta.filename || raw.filename || raw.source || raw.material || raw.name || "";
+      if (!fname || typeof fname !== "string") return;
+      const cleanFname = fname.trim();
+      if (!cleanFname || cleanFname === "[object Object]") return;
+
+      const page = meta.page !== undefined ? meta.page : raw.page;
+      let validPage = "";
+      if (page !== null && page !== undefined) {
+        const pageNum = Number(page);
+        if (!isNaN(pageNum) && pageNum > 0) {
+          validPage = ` (Page ${pageNum})`;
+        }
+      }
+      label = `${cleanFname}${validPage}`;
+    }
+
+    if (label && !seen.has(label) && label !== "[object Object]") {
+      seen.add(label);
+      citations.push(label);
+    }
+  };
+
+  // 1. Process explicit pre-formatted string citations if provided
+  if (sourceCitations && Array.isArray(sourceCitations)) {
+    for (const c of sourceCitations) {
+      addCitation(c);
+    }
+  }
+
+  // 2. Process sources objects/strings
+  if (sources && Array.isArray(sources)) {
+    for (const s of sources) {
+      addCitation(s);
+    }
+  }
+
+  return citations;
+};
+
+// ============================================================
+// Phase 6: Clean Markdown & Math Expression Renderer
+// ============================================================
+
+const renderInlineMarkdown = (text) => {
+  if (!text) return null;
+  // Clean backslash escapes before markdown markers
+  let cleanText = String(text)
+    .replace(/\\+(#{1,6})/g, "$1")
+    .replace(/\\+([*_`~])/g, "$1");
+
+  const parts = [];
+  let remaining = cleanText;
+  let keyIdx = 0;
+
+  // Regex to match inline tokens: inline math ($...$ or \(...\)), code (`...`), bold-italic (***...***), bold (**...** or __...__), italic (*...* or _..._)
+  const inlineRegex = /(\$[^$\n]+\$|\\\([^\)\n]+\\\)|\*\*\*[^*]+\*\*\*|___[^_]+___|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|`[^`\n]+`)/;
+
+  while (remaining) {
+    const match = remaining.match(inlineRegex);
+    if (!match) {
+      parts.push(<span key={keyIdx++}>{remaining}</span>);
+      break;
+    }
+
+    const matchIdx = match.index;
+    if (matchIdx > 0) {
+      parts.push(<span key={keyIdx++}>{remaining.slice(0, matchIdx)}</span>);
+    }
+
+    const token = match[0];
+    if (token.startsWith("`") && token.endsWith("`")) {
+      parts.push(
+        <code
+          key={keyIdx++}
+          style={{
+            background: "rgba(15, 23, 42, 0.08)",
+            color: "#0f172a",
+            padding: "2px 6px",
+            borderRadius: "5px",
+            fontSize: "12.5px",
+            fontFamily: "ui-monospace, monospace"
+          }}
+        >
+          {token.slice(1, -1)}
+        </code>
+      );
+    } else if (
+      (token.startsWith("$") && token.endsWith("$")) ||
+      (token.startsWith("\\(") && token.endsWith("\\)"))
+    ) {
+      const mathBody = token.startsWith("$") ? token.slice(1, -1) : token.slice(2, -2);
+      parts.push(
+        <span
+          key={keyIdx++}
+          style={{
+            fontFamily: "'KaTeX_Main', 'Cambria Math', 'Times New Roman', serif",
+            fontStyle: "italic",
+            background: "rgba(99, 102, 241, 0.08)",
+            color: "#3730a3",
+            padding: "1px 5px",
+            borderRadius: "4px",
+            fontSize: "13.5px"
+          }}
+        >
+          {mathBody}
+        </span>
+      );
+    } else if (
+      (token.startsWith("***") && token.endsWith("***")) ||
+      (token.startsWith("___") && token.endsWith("___"))
+    ) {
+      parts.push(
+        <strong key={keyIdx++}>
+          <em>{token.slice(3, -3)}</em>
+        </strong>
+      );
+    } else if (
+      (token.startsWith("**") && token.endsWith("**")) ||
+      (token.startsWith("__") && token.endsWith("__"))
+    ) {
+      parts.push(
+        <strong key={keyIdx++} style={{ fontWeight: 700 }}>
+          {token.slice(2, -2)}
+        </strong>
+      );
+    } else if (
+      (token.startsWith("*") && token.endsWith("*")) ||
+      (token.startsWith("_") && token.endsWith("_"))
+    ) {
+      parts.push(
+        <em key={keyIdx++} style={{ fontStyle: "italic" }}>
+          {token.slice(1, -1)}
+        </em>
+      );
+    } else {
+      parts.push(<span key={keyIdx++}>{token}</span>);
+    }
+
+    remaining = remaining.slice(matchIdx + token.length);
+  }
+
+  return parts;
+};
+
+const MarkdownRenderer = ({ content, isUser = false }) => {
+  if (!content) return null;
+
+  // Clean raw backslashes preceding markdown syntax tokens
+  const cleanContent = String(content)
+    .replace(/\\+(#{1,6})/g, "$1")
+    .replace(/\\+([*_`~])/g, "$1")
+    .replace(/^(\s*)\\+([-*+•])\s+/gm, "$1$2 ")
+    .replace(/^(\s*)\\+(\d+)[\.\)]\s+/gm, "$1$2. ");
+
+  const lines = cleanContent.split("\n");
+  const elements = [];
+  let inCodeBlock = false;
+  let codeBuffer = [];
+  let inList = false;
+  let listItems = [];
+  let listOrdered = false;
+
+  const flushList = () => {
+    if (listItems.length > 0) {
+      if (listOrdered) {
+        elements.push(
+          <ol
+            key={`ol-${elements.length}`}
+            style={{ paddingLeft: "22px", margin: "6px 0", lineHeight: 1.6 }}
+          >
+            {listItems.map((item, idx) => (
+              <li key={idx} style={{ marginBottom: "4px" }}>
+                {renderInlineMarkdown(item)}
+              </li>
+            ))}
+          </ol>
+        );
+      } else {
+        elements.push(
+          <ul
+            key={`ul-${elements.length}`}
+            style={{ paddingLeft: "20px", margin: "6px 0", lineHeight: 1.6 }}
+          >
+            {listItems.map((item, idx) => (
+              <li key={idx} style={{ marginBottom: "4px" }}>
+                {renderInlineMarkdown(item)}
+              </li>
+            ))}
+          </ul>
+        );
+      }
+      listItems = [];
+      inList = false;
+    }
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const trimmedLine = line.trim();
+
+    // Code fence
+    if (trimmedLine.startsWith("```")) {
+      if (inCodeBlock) {
+        elements.push(
+          <pre
+            key={`code-${elements.length}`}
+            style={{
+              background: "#0f172a",
+              color: "#f8fafc",
+              padding: "12px 16px",
+              borderRadius: "8px",
+              overflowX: "auto",
+              fontSize: "13px",
+              fontFamily: "monospace",
+              margin: "8px 0"
+            }}
+          >
+            <code>{codeBuffer.join("\n")}</code>
+          </pre>
+        );
+        codeBuffer = [];
+        inCodeBlock = false;
+      } else {
+        flushList();
+        inCodeBlock = true;
+      }
+      continue;
+    }
+
+    if (inCodeBlock) {
+      codeBuffer.push(line);
+      continue;
+    }
+
+    // Display math blocks $$...$$ or \[...\]
+    if (
+      (trimmedLine.startsWith("$$") && trimmedLine.endsWith("$$") && trimmedLine.length > 2) ||
+      (trimmedLine.startsWith("\\[") && trimmedLine.endsWith("\\]"))
+    ) {
+      flushList();
+      const mathBody = trimmedLine.startsWith("$$") ? trimmedLine.slice(2, -2).trim() : trimmedLine.slice(2, -2).trim();
+      elements.push(
+        <div
+          key={`math-${elements.length}`}
+          style={{
+            textAlign: "center",
+            margin: "10px 0",
+            padding: "8px 12px",
+            background: "rgba(99, 102, 241, 0.06)",
+            borderRadius: "6px",
+            fontFamily: "'KaTeX_Main', 'Cambria Math', 'Times New Roman', serif",
+            fontStyle: "italic",
+            color: "#3730a3",
+            fontSize: "14.5px"
+          }}
+        >
+          {mathBody}
+        </div>
+      );
+      continue;
+    }
+
+    // Horizontal rule
+    if (trimmedLine === "---" || trimmedLine === "***" || trimmedLine === "___") {
+      flushList();
+      elements.push(
+        <hr
+          key={`hr-${elements.length}`}
+          style={{ border: "none", borderTop: "1px solid #e2e8f0", margin: "12px 0" }}
+        />
+      );
+      continue;
+    }
+
+    // Headings (#, ##, ###, ####, etc.)
+    const headingMatch = trimmedLine.match(/^(#{1,6})\s*(.*)$/);
+    if (headingMatch) {
+      flushList();
+      const level = headingMatch[1].length;
+      const headingText = headingMatch[2];
+      if (level === 1) {
+        elements.push(
+          <h2
+            key={`h1-${elements.length}`}
+            style={{ fontSize: "18px", fontWeight: 800, margin: "16px 0 8px", color: isUser ? "white" : "#1e293b", borderBottom: "1px solid #e2e8f0", paddingBottom: "4px" }}
+          >
+            {renderInlineMarkdown(headingText)}
+          </h2>
+        );
+      } else if (level === 2) {
+        elements.push(
+          <h3
+            key={`h2-${elements.length}`}
+            style={{ fontSize: "16px", fontWeight: 700, margin: "14px 0 6px", color: isUser ? "white" : "#1e293b" }}
+          >
+            {renderInlineMarkdown(headingText)}
+          </h3>
+        );
+      } else if (level === 3) {
+        elements.push(
+          <h4
+            key={`h3-${elements.length}`}
+            style={{ fontSize: "15px", fontWeight: 700, margin: "12px 0 6px", color: isUser ? "white" : "#1e293b" }}
+          >
+            {renderInlineMarkdown(headingText)}
+          </h4>
+        );
+      } else {
+        elements.push(
+          <h5
+            key={`h4-${elements.length}`}
+            style={{ fontSize: "14px", fontWeight: 700, margin: "10px 0 4px", color: isUser ? "white" : "#1e293b" }}
+          >
+            {renderInlineMarkdown(headingText)}
+          </h5>
+        );
+      }
+      continue;
+    }
+
+    // Blockquote
+    if (line.startsWith("> ")) {
+      flushList();
+      elements.push(
+        <blockquote
+          key={`quote-${elements.length}`}
+          style={{
+            borderLeft: "3px solid #6366f1",
+            paddingLeft: "12px",
+            margin: "8px 0",
+            fontStyle: "italic",
+            color: isUser ? "#e0e7ff" : "#475569"
+          }}
+        >
+          {renderInlineMarkdown(line.slice(2))}
+        </blockquote>
+      );
+      continue;
+    }
+
+    // Bullet list
+    const bulletMatch = line.match(/^(\s*)([-*•+])\s+(.*)$/);
+    if (bulletMatch) {
+      if (!inList || listOrdered) {
+        flushList();
+        inList = true;
+        listOrdered = false;
+      }
+      listItems.push(bulletMatch[3]);
+      continue;
+    }
+
+    // Ordered list
+    const orderedMatch = line.match(/^(\s*)(\d+)[\.\)]\s+(.*)$/);
+    if (orderedMatch) {
+      if (!inList || !listOrdered) {
+        flushList();
+        inList = true;
+        listOrdered = true;
+      }
+      listItems.push(orderedMatch[3]);
+      continue;
+    }
+
+    // Regular line / empty line
+    flushList();
+    if (trimmedLine.length === 0) {
+      elements.push(<div key={`empty-${elements.length}`} style={{ height: "4px" }} />);
+    } else {
+      elements.push(
+        <p
+          key={`p-${elements.length}`}
+          style={{ margin: "4px 0", lineHeight: 1.6, color: isUser ? "white" : "#1e293b" }}
+        >
+          {renderInlineMarkdown(line)}
+        </p>
+      );
+    }
+  }
+
+  flushList();
+  if (inCodeBlock && codeBuffer.length > 0) {
+    elements.push(
+      <pre
+        key={`code-${elements.length}`}
+        style={{
+          background: "#0f172a",
+          color: "#f8fafc",
+          padding: "12px 16px",
+          borderRadius: "8px",
+          overflowX: "auto",
+          fontSize: "13px",
+          fontFamily: "monospace",
+          margin: "8px 0"
+        }}
+      >
+        <code>{codeBuffer.join("\n")}</code>
+      </pre>
+    );
+  }
+
+  return <div style={{ fontSize: "14px" }}>{elements}</div>;
+};
 
 
 function App() {
@@ -163,13 +606,18 @@ function App() {
   const [profileError, setProfileError] = useState("");
 
   // ============================================================
-  // Ask AI / History
+  // Ask AI / Conversational Memory / History
   // ============================================================
 
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [chatHistory, setChatHistory] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [conversations, setConversations] = useState([]);
+  const [activeConversationId, setActiveConversationId] = useState(null);
+  const [activeConversationMessages, setActiveConversationMessages] = useState([]);
+  const [conversationsLoading, setConversationsLoading] = useState(false);
+  const [conversationError, setConversationError] = useState("");
 
   // ============================================================
   // Study Materials
@@ -196,6 +644,10 @@ function App() {
   const [recommendations, setRecommendations] = useState([]);
   const [performanceHistory, setPerformanceHistory] = useState([]);
   const [quizSourceMaterial, setQuizSourceMaterial] = useState("");
+  const [isRemedial, setIsRemedial] = useState(false);
+  const [remedialLoading, setRemedialLoading] = useState(false);
+  const [quizQuestionCount, setQuizQuestionCount] = useState(5);
+  const [quizDifficulty, setQuizDifficulty] = useState("Mixed");
 
   // ============================================================
   // PYQ Analysis
@@ -332,6 +784,13 @@ function App() {
     setMistakeTopicFilter("");
     setMistakeFrequentTopics([]);
     setLastQuizResponses([]);
+    setQuizQuestionCount(5);
+    setQuizDifficulty("Mixed");
+    setConversations([]);
+    setActiveConversationId(null);
+    setActiveConversationMessages([]);
+    setConversationsLoading(false);
+    setConversationError("");
   };
 
   const fetchMistakes = async (studentId, subject = "", topic = "") => {
@@ -401,8 +860,23 @@ function App() {
         setMaterials(studentMaterials);
 
         if (studentMaterials.length > 0) {
-          setSelectedMaterial(studentMaterials[0].filename);
-          setSelectedSubject(studentMaterials[0].subject || "");
+          const matching = activeSubject
+            ? studentMaterials.filter(
+                (m) => (m.subject || "").trim().toLowerCase() === activeSubject.trim().toLowerCase()
+              )
+            : [];
+          if (matching.length > 0) {
+            setSelectedMaterial(matching[0].filename);
+            setSelectedSubject(matching[0].subject || activeSubject);
+          } else if (activeSubject) {
+            setSelectedMaterial("");
+            setSelectedSubject(activeSubject);
+          } else {
+            setSelectedMaterial(studentMaterials[0].filename);
+            setSelectedSubject(studentMaterials[0].subject || "");
+          }
+        } else {
+          setSelectedMaterial("");
         }
       }
 
@@ -448,6 +922,23 @@ function App() {
         setMistakes(mistakesData.mistakes || []);
         setMistakeFrequentTopics(mistakesData.frequent_topics || []);
       }
+
+      // Fetch AI Personalized Recommendations for Dashboard & Performance
+      try {
+        const recsRes = await apiFetch(`${API}/recommendations?student_id=${studentId}`);
+        const recsData = await recsRes.json();
+        if (recsRes.ok && recsData.status === "success") {
+          setRecommendations(recsData.recommendations || []);
+          if (recsData.weak_topics && recsData.weak_topics.length > 0) {
+            setWeakTopics(recsData.weak_topics);
+          }
+        }
+      } catch (recErr) {
+        console.warn("Could not load recommendations:", recErr);
+      }
+
+      // Feature 4: Load Persistent Conversations for Ask AI
+      fetchConversations();
     } catch (error) {
       console.error("Could not load student data:", error);
     }
@@ -742,8 +1233,112 @@ useEffect(() => {
   };
 
   // ============================================================
-  // Ask AI
+  // Ask AI & Conversational Memory
   // ============================================================
+
+  const fetchConversations = async () => {
+    if (!student?.id) return;
+    setConversationsLoading(true);
+    setConversationError("");
+    try {
+      const response = await apiFetch(`${API}/conversations`);
+      const data = await response.json();
+      if (response.ok && data.status === "success") {
+        setConversations(data.conversations || []);
+      }
+    } catch (err) {
+      console.error("Failed to fetch conversations:", err);
+    } finally {
+      setConversationsLoading(false);
+    }
+  };
+
+  const selectConversation = async (convId) => {
+    if (!convId) return;
+    setLoading(true);
+    setConversationError("");
+    try {
+      const response = await apiFetch(`${API}/conversations/${convId}`);
+      const data = await response.json();
+      if (response.ok && data.status === "success") {
+        const conv = data.conversation;
+        setActiveConversationId(conv.id);
+        setActiveConversationMessages(conv.messages || []);
+        if (conv.subject) setActiveSubject(conv.subject);
+        if (conv.material) setSelectedMaterial(conv.material);
+        setAnswer("");
+      } else {
+        setConversationError(data.detail || "Could not load conversation.");
+      }
+    } catch (err) {
+      console.error("Error loading conversation:", err);
+      setConversationError("Could not load conversation details.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAskAISubjectChange = (newSubject) => {
+    setActiveSubject(newSubject);
+    setSelectedSubject(newSubject);
+
+    // If an active conversation belongs to a different subject, reset conversation state
+    if (activeConversationId) {
+      const currentConv = conversations.find((c) => c.id === activeConversationId);
+      if (
+        currentConv &&
+        currentConv.subject &&
+        currentConv.subject.trim().toLowerCase() !== (newSubject || "").trim().toLowerCase()
+      ) {
+        startNewConversation();
+      }
+    }
+
+    if (!newSubject) {
+      setSelectedMaterial("");
+      return;
+    }
+
+    const subjectMaterials = materials.filter(
+      (m) => (m.subject || "").trim().toLowerCase() === newSubject.trim().toLowerCase()
+    );
+
+    if (subjectMaterials.length > 0) {
+      setSelectedMaterial(subjectMaterials[0].filename);
+    } else {
+      setSelectedMaterial("");
+    }
+  };
+
+  const startNewConversation = () => {
+    setActiveConversationId(null);
+    setActiveConversationMessages([]);
+    setQuestion("");
+    setAnswer("");
+    setConversationError("");
+  };
+
+  const deleteConversationHandler = async (convId, e) => {
+    if (e) e.stopPropagation();
+    if (!window.confirm("Are you sure you want to delete this conversation?")) return;
+    try {
+      const response = await apiFetch(`${API}/conversations/${convId}`, {
+        method: "DELETE"
+      });
+      if (response.ok) {
+        if (activeConversationId === convId) {
+          startNewConversation();
+        }
+        await fetchConversations();
+      } else {
+        const data = await response.json();
+        alert(data.detail || "Could not delete conversation.");
+      }
+    } catch (err) {
+      console.error("Failed to delete conversation:", err);
+      alert("Could not delete conversation.");
+    }
+  };
 
   const askAI = async () => {
     if (!student?.id) {
@@ -761,8 +1356,12 @@ useEffect(() => {
       return;
     }
 
-    if (!selectedMaterial) {
-      alert("Please select a study material first.");
+    const subjectMaterials = materials.filter(
+      (m) => (m.subject || "").trim().toLowerCase() === activeSubject.trim().toLowerCase()
+    );
+
+    if (subjectMaterials.length === 0) {
+      alert(`No study materials uploaded for ${activeSubject}. Please upload a PDF in Study Materials first.`);
       return;
     }
 
@@ -770,41 +1369,76 @@ useEffect(() => {
 
     setLoading(true);
     setAnswer("");
+    setConversationError("");
 
     try {
-      const response = await apiFetch(
-        `${API}/ask-ai?question=${encodeURIComponent(
-          currentQuestion
-        )}&material=${encodeURIComponent(
-          selectedMaterial
-        )}&subject=${encodeURIComponent(
-          activeSubject
-        )}&student_id=${student.id}`,
-        { method: "POST" }
-      );
+      let url = `${API}/agent/ask?question=${encodeURIComponent(
+        currentQuestion
+      )}&student_id=${student.id}`;
 
+      if (activeSubject) {
+        url += `&subject=${encodeURIComponent(activeSubject)}`;
+      }
+
+      if (activeConversationId) {
+        url += `&conversation_id=${activeConversationId}`;
+      }
+
+      const response = await apiFetch(url, { method: "POST" });
       const data = await response.json();
 
       if (response.ok && data.status === "success") {
+        const materialLabel = data.material || (data.tools_used && data.tools_used.length > 0 ? `Agent (${data.tools_used.join(", ")})` : `${subjectMaterials.length} PDFs (${activeSubject || "General"})`);
         const newChat = {
-          id: data.history_id,
+          id: data.history_id || Date.now(),
           question: currentQuestion,
           answer: data.answer,
-          material: selectedMaterial,
-          subject: activeSubject,
+          material: materialLabel,
+          subject: activeSubject || data.subject || "General",
+          sources: data.sources || [],
+          source_materials: data.source_materials || [],
+          source_citations: data.source_citations || [],
+          tools_used: data.tools_used || []
         };
 
         setChatHistory((previous) => [...previous, newChat]);
         setAnswer(data.answer);
         setQuestion("");
+
+        // Update active conversation messages
+        const newUserMsg = {
+          id: Date.now(),
+          role: "user",
+          content: currentQuestion,
+          created_at: new Date().toISOString()
+        };
+        const newAssistantMsg = {
+          id: Date.now() + 1,
+          role: "assistant",
+          content: data.answer,
+          created_at: new Date().toISOString(),
+          tools_used: data.tools_used || [],
+          sources: data.sources || [],
+          source_citations: data.source_citations || []
+        };
+
+        setActiveConversationMessages((prev) => [...prev, newUserMsg, newAssistantMsg]);
+
+        if (data.conversation_id) {
+          setActiveConversationId(data.conversation_id);
+        }
+
+        // Refresh conversation sidebar list to show updated title / timestamp
+        fetchConversations();
       } else {
-        alert(data.detail || "Could not get an answer.");
+        const errorDetail = Array.isArray(data.detail)
+          ? data.detail.map((err) => `${err.loc?.slice(-1)[0] || "Field"}: ${err.msg}`).join(", ")
+          : (typeof data.detail === "object" ? JSON.stringify(data.detail) : (data.detail || "Could not get an answer."));
+        setConversationError(errorDetail);
       }
     } catch (error) {
       console.error("Ask AI error:", error);
-      alert(
-        "Could not connect to the backend. Make sure FastAPI is running."
-      );
+      setConversationError("Could not connect to the backend. Make sure FastAPI is running.");
     } finally {
       setLoading(false);
     }
@@ -1015,7 +1649,7 @@ useEffect(() => {
       <>
         <div className="page-card">
           <div className="page-title">
-            <span>📄</span>
+            <FileText size={22} className="title-icon" />
             <div>
               <span className="section-label">PREVIOUS YEAR QUESTIONS</span>
               <h2>PYQ Analysis</h2>
@@ -1024,7 +1658,7 @@ useEffect(() => {
           </div>
 
           <div className="active-subject-box" style={{ marginBottom: "18px" }}>
-            <label>🎯 Active Subject</label>
+            <label><Target size={14} style={{ verticalAlign: "-2px", marginRight: "6px", color: "#4f46e5" }} /> Active Subject</label>
             <select value={activeSubject} onChange={(e) => setActiveSubject(e.target.value)}>
               <option value="">Select subject</option>
               {(student.subjects || []).filter(Boolean).map((subject, index) => (
@@ -1034,7 +1668,7 @@ useEffect(() => {
           </div>
 
           <div className="upload-box">
-            <div className="upload-icon">📄</div>
+            <div className="upload-icon"><FileText size={38} color="#4f46e5" /></div>
             <h3>Upload PYQ PDF</h3>
             <p>This PYQ will be saved under the active subject.</p>
             <input type="file" accept=".pdf" onChange={(e) => setPyqFile(e.target.files[0] || null)} />
@@ -1047,11 +1681,11 @@ useEffect(() => {
 
         <div className="page-card">
           <span className="section-label">YOUR PYQ LIBRARY</span>
-          <h2>📚 Uploaded PYQs</h2>
+          <h2><BookOpen size={20} style={{ verticalAlign: "-3px", marginRight: "8px", color: "#4f46e5" }} /> Uploaded PYQs</h2>
 
           {!pyqs.length ? (
             <div className="empty-state">
-              <span>📂</span>
+              <FolderOpen size={32} style={{ color: "#94a3b8", marginBottom: "8px" }} />
               <p>No PYQs uploaded yet.</p>
             </div>
           ) : (
@@ -1097,17 +1731,17 @@ useEffect(() => {
           <>
             <div className="page-card">
               <span className="section-label">ANALYSIS RESULT</span>
-              <h2>📊 {pyqAnalysis.filename}</h2>
+              <h2><BarChart3 size={20} style={{ verticalAlign: "-3px", marginRight: "8px", color: "#4f46e5" }} /> {pyqAnalysis.filename}</h2>
               <p><strong>Subject:</strong> {pyqAnalysis.subject}</p>
 
               <div className="performance-grid" style={{ marginTop: "18px" }}>
                 <div className="performance-stat">
-                  <span className="performance-icon">📝</span>
+                  <span className="performance-icon"><FileText size={20} color="#4f46e5" /></span>
                   <h3>{analysis.total_questions}</h3>
                   <p>Questions Found</p>
                 </div>
                 <div className="performance-stat score-stat">
-                  <span className="performance-icon">🔥</span>
+                  <span className="performance-icon"><Flame size={20} color="#ef4444" /></span>
                   <h3>{analysis.important_keywords?.length || 0}</h3>
                   <p>Important Keywords</p>
                 </div>
@@ -1116,7 +1750,7 @@ useEffect(() => {
 
             <div className="page-card">
               <span className="section-label">FREQUENTLY OCCURRING TERMS</span>
-              <h2>🔥 Important Keywords</h2>
+              <h2><Flame size={20} style={{ verticalAlign: "-3px", marginRight: "8px", color: "#ef4444" }} /> Key Technical Concepts</h2>
               <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "16px" }}>
                 {(analysis.important_keywords || []).map(([keyword, count]) => (
                   <span key={keyword} style={{ padding: "9px 13px", borderRadius: "999px", background: "#eef2ff", color: "#3730a3", fontWeight: 700 }}>
@@ -1128,7 +1762,7 @@ useEffect(() => {
 
             <div className="page-card">
               <span className="section-label">EXTRACTED QUESTIONS</span>
-              <h2>📋 Questions Found</h2>
+              <h2><CheckSquare size={20} style={{ verticalAlign: "-3px", marginRight: "8px", color: "#4f46e5" }} /> Questions Found</h2>
               <div style={{ display: "grid", gap: "12px", marginTop: "18px" }}>
                 {(analysis.questions || []).map((item) => (
                   <div key={item.question_number} style={{ padding: "15px", border: "1px solid #e2e8f0", borderRadius: "12px", background: "#f8fafc" }}>
@@ -1165,6 +1799,7 @@ useEffect(() => {
     }
 
     setQuizLoading(true);
+    setIsRemedial(false);
     setQuizSourceMaterial(selectedMaterial || "");
     setQuiz([]);
     setSelectedAnswers({});
@@ -1179,7 +1814,9 @@ useEffect(() => {
           selectedMaterial
         )}&subject=${encodeURIComponent(
           activeSubject
-        )}&student_id=${student.id}`,
+        )}&student_id=${student.id}&number_of_questions=${quizQuestionCount}&difficulty=${encodeURIComponent(
+          quizDifficulty
+        )}`,
         { method: "POST" }
       );
 
@@ -1202,6 +1839,56 @@ useEffect(() => {
     }
   };
 
+  const generateRemedialQuiz = async (subjectFilter = "") => {
+    if (!student?.id) {
+      alert("Please login first.");
+      return;
+    }
+
+    setRemedialLoading(true);
+    try {
+      let url = `${API}/generate-remedial-quiz?student_id=${student.id}&number_of_questions=${quizQuestionCount}&difficulty=${encodeURIComponent(
+        quizDifficulty
+      )}`;
+      if (subjectFilter) {
+        url += `&subject=${encodeURIComponent(subjectFilter)}`;
+      }
+
+      const response = await apiFetch(url, { method: "POST" });
+      const data = await response.json();
+
+      if (response.ok && data.status === "success") {
+        if (!data.questions || data.questions.length === 0) {
+          alert(data.message || "No remedial questions could be generated.");
+          return;
+        }
+
+        setQuiz(data.questions);
+        setIsRemedial(true);
+        setSelectedSubject(data.subject || "Remedial Revision");
+        setActiveSubject(data.subject || "Remedial Revision");
+        setQuizSourceMaterial("Remedial Practice Drill (Mistakes & Weak Topics)");
+        setSelectedAnswers({});
+        setPerformance(null);
+        setWeakTopics([]);
+        setWeakConcepts([]);
+        setRecommendations([]);
+
+        // Switch user to quiz tab to take the remedial quiz immediately
+        setActiveSection("quiz");
+      } else if (data.status === "empty") {
+        alert(data.message || "No mistakes recorded! Great job.");
+      } else {
+        alert(data.detail || data.message || "Could not generate remedial quiz.");
+      }
+    } catch (error) {
+      console.error("Remedial quiz error:", error);
+      alert("Could not generate remedial quiz. Make sure the backend is reachable.");
+    } finally {
+      setRemedialLoading(false);
+    }
+  };
+
   const selectAnswer = (questionNumber, answerValue) => {
     setSelectedAnswers((previous) => ({
       ...previous,
@@ -1213,8 +1900,8 @@ useEffect(() => {
     if (!quiz.length) return;
 
     const results = quiz.map((q) => ({
-      topic: selectedSubject || "General",
-      subject: selectedSubject || "General",
+      topic: q.topic || selectedSubject || "General",
+      subject: selectedSubject || q.subject || "General",
       question: q.question,
       selected_answer: selectedAnswers[q.question_number] || "",
       correct_answer: q.correct_answer || "",
@@ -1226,7 +1913,7 @@ useEffect(() => {
       const response = await apiFetch(
         `${API}/analyze-performance?student_id=${student.id}&material=${encodeURIComponent(
           quizSourceMaterial || selectedMaterial
-        )}`,
+        )}&difficulty=${encodeURIComponent(quizDifficulty)}`,
         {
           method: "POST",
           headers: {
@@ -1247,7 +1934,12 @@ useEffect(() => {
         // Refresh mistake tracking list
         fetchMistakes(student.id);
 
-        // Add the newly completed quiz to the student's history
+        // Feature 3: Refresh Study Plan with updated performance
+        if (data.study_plan) {
+          setStudyPlan(data.study_plan);
+        } else {
+          fetchStudyPlan(student.id);
+        }
         const newAttempt = {
           id: data.attempt_id,
           subject: selectedSubject,
@@ -1314,8 +2006,8 @@ useEffect(() => {
 
         <h2 style={{ marginBottom: "8px", color: "#172554" }}>
           {isFirstSetup
-            ? "Complete Your Academic Profile 🎓"
-            : "Edit Academic Profile ✏️"}
+            ? "Complete Your Academic Profile"
+            : "Edit Academic Profile"}
         </h2>
 
         <p style={{ color: "#64748b", lineHeight: 1.6 }}>
@@ -1454,7 +2146,7 @@ useEffect(() => {
                       : "pointer",
                 }}
               >
-                ✕
+                <X size={15} />
               </button>
             </div>
           ))}
@@ -1501,7 +2193,7 @@ useEffect(() => {
             color: "#b91c1c",
           }}
         >
-          ⚠️ {profileError}
+          <AlertTriangle size={15} style={{ verticalAlign: "-2px", marginRight: "6px" }} /> {profileError}
         </div>
       )}
 
@@ -1607,7 +2299,7 @@ useEffect(() => {
                 fontSize: "42px",
               }}
             >
-              🎓
+              <GraduationCap size={40} color="#4f46e5" />
             </div>
 
             <h1 style={{ margin: 0, color: "#172554", fontSize: "28px" }}>
@@ -1661,7 +2353,7 @@ useEffect(() => {
                     color: "#b91c1c",
                   }}
                 >
-                  ⚠️ {loginError}
+                  <AlertTriangle size={15} style={{ verticalAlign: "-2px", marginRight: "6px" }} /> {loginError}
                 </div>
               )}
 
@@ -1730,7 +2422,7 @@ useEffect(() => {
                     color: "#b91c1c",
                   }}
                 >
-                  ⚠️ {signupError}
+                  <AlertTriangle size={15} style={{ verticalAlign: "-2px", marginRight: "6px" }} /> {signupError}
                 </div>
               )}
 
@@ -1870,6 +2562,7 @@ useEffect(() => {
       setExamEndTime("");
       setExamVenue("");
       await fetchExams(student.id);
+      fetchStudyPlan(student.id);
     } catch (err) {
       setExamError(err.message || "Something went wrong.");
     } finally {
@@ -1915,6 +2608,7 @@ useEffect(() => {
         handleCancelEditExam();
       }
       await fetchExams(student.id);
+      fetchStudyPlan(student.id);
     } catch (err) {
       alert(err.message || "Could not delete exam.");
     }
@@ -2010,251 +2704,449 @@ useEffect(() => {
     const completedTasksCount = studyPlan?.tasks?.filter((t) => t.completed).length || 0;
     const totalTasksCount = studyPlan?.tasks?.length || 0;
 
+    // Calculate overall quiz average score
+    const avgScore = performanceHistory && performanceHistory.length > 0
+      ? Math.round(performanceHistory.reduce((acc, curr) => acc + (Number(curr.score_percentage) || 0), 0) / performanceHistory.length)
+      : null;
+
+    // Determine current active mission / focus topic
+    const activeFocusTask = studyPlan?.tasks?.find((t) => !t.completed) || studyPlan?.tasks?.[0];
+
+    // Compute subject health / readiness breakdown
+    const subjectHealthScores = {};
+    if (performanceHistory && performanceHistory.length > 0) {
+      performanceHistory.forEach((item) => {
+        const subj = item.subject || activeSubject || "General";
+        if (!subjectHealthScores[subj]) {
+          subjectHealthScores[subj] = { total: 0, count: 0 };
+        }
+        subjectHealthScores[subj].total += (Number(item.score_percentage) || 0);
+        subjectHealthScores[subj].count += 1;
+      });
+    }
+
+    // Combine subjects from materials and health scores
+    const uniqueSubjects = Array.from(
+      new Set([
+        ...Object.keys(subjectHealthScores),
+        ...materials.map((m) => m.subject).filter(Boolean),
+        ...(activeSubject ? [activeSubject] : [])
+      ])
+    ).slice(0, 4);
+
     return (
       <div className="dashboard-content-wrapper">
-        <section className="dashboard-welcome card">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
-            <div>
-              <span className="section-label">STUDENT OVERVIEW</span>
-              <h2>Welcome back, {student.name}! 👋</h2>
-              <p style={{ margin: "4px 0 0", color: "#64748b" }}>
-                Course: <strong>{student.course || "Not set"}</strong> &bull; Branch: <strong>{student.branch || "Not set"}</strong> &bull; Semester: <strong>{student.semester || "Not set"}</strong>
-              </p>
-            </div>
-            <button
-              className="secondary-button"
-              onClick={() => setActiveSection("profile")}
-              style={{ padding: "8px 16px", fontSize: "13px" }}
-            >
-              <User size={15} style={{ marginRight: "6px", verticalAlign: "middle" }} />
-              Edit Profile
-            </button>
-          </div>
-
-          {/* Quick Metrics Bar */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-              gap: "14px",
-              marginTop: "22px",
-            }}
-          >
-            <div style={{ padding: "14px 18px", background: "#f8fafc", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
-              <span style={{ fontSize: "12px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Study Materials</span>
-              <div style={{ fontSize: "24px", fontWeight: 800, color: "#1e293b", marginTop: "4px" }}>{materials.length}</div>
-            </div>
-            <div style={{ padding: "14px 18px", background: "#f8fafc", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
-              <span style={{ fontSize: "12px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Quiz Attempts</span>
-              <div style={{ fontSize: "24px", fontWeight: 800, color: "#4338ca", marginTop: "4px" }}>{performanceHistory.length}</div>
-            </div>
-            <div style={{ padding: "14px 18px", background: "#f8fafc", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
-              <span style={{ fontSize: "12px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Upcoming Exams</span>
-              <div style={{ fontSize: "24px", fontWeight: 800, color: "#d97706", marginTop: "4px" }}>{upcomingExamsCount}</div>
-            </div>
-            <div style={{ padding: "14px 18px", background: "#f8fafc", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
-              <span style={{ fontSize: "12px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Review Mistakes</span>
-              <div style={{ fontSize: "24px", fontWeight: 800, color: "#dc2626", marginTop: "4px" }}>{mistakes.length}</div>
-            </div>
-          </div>
-        </section>
-
-        {/* Next Exam Urgent Alert Banner (if upcoming) */}
-        {nextExam && (
-          <div
-            style={{
-              marginTop: "20px",
-              padding: "20px 24px",
-              background: "linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)",
-              borderRadius: "16px",
-              color: "white",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: "16px",
-              boxShadow: "0 10px 25px rgba(79, 70, 229, 0.22)",
-            }}
-          >
-            <div>
-              <span
-                style={{
-                  fontSize: "11px",
-                  fontWeight: 800,
-                  letterSpacing: "1px",
-                  background: "rgba(255, 255, 255, 0.2)",
-                  padding: "4px 10px",
-                  borderRadius: "20px",
-                  display: "inline-block",
-                  marginBottom: "8px",
-                }}
-              >
-                ⚡ NEXT UPCOMING EXAM
+        {/* Modern Minimalist Student Overview Banner */}
+        <section className="dashboard-overview-banner">
+          <div className="dashboard-overview-header">
+            <div className="dashboard-title-group">
+              <span className="bento-card-tag" style={{ color: "#4f46e5", marginBottom: "4px" }}>
+                <Sparkles size={13} /> STUDENT OVERVIEW
               </span>
-              <h3 style={{ margin: "2px 0", fontSize: "22px", color: "white" }}>
-                {nextExam.subject}
-              </h3>
-              <div style={{ display: "flex", gap: "16px", fontSize: "14px", opacity: 0.95, marginTop: "6px", flexWrap: "wrap" }}>
-                <span>📅 {nextExam.exam_date}</span>
-                {(nextExam.start_time || nextExam.end_time) && (
-                  <span>⏰ {nextExam.start_time || ""}{nextExam.end_time ? ` - ${nextExam.end_time}` : ""}</span>
+              <h2>Good day, {student.name}</h2>
+              <div className="dashboard-meta-pills">
+                <span className="meta-pill">Course: <strong>{student.course || "Not set"}</strong></span>
+                <span className="meta-pill">Branch: <strong>{student.branch || "Not set"}</strong></span>
+                <span className="meta-pill">Semester: <strong>{student.semester || "Not set"}</strong></span>
+                {activeSubject && (
+                  <span className="meta-pill" style={{ background: "#eef2ff", borderColor: "#c7d2fe", color: "#4338ca" }}>
+                    Active Subject: <strong>{activeSubject}</strong>
+                  </span>
                 )}
-                {nextExam.venue && <span>📍 {nextExam.venue}</span>}
               </div>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
-              <div style={{ textAlign: "right", background: "rgba(255, 255, 255, 0.15)", padding: "10px 18px", borderRadius: "12px" }}>
-                <div style={{ fontSize: "26px", fontWeight: 800, lineHeight: 1 }}>
-                  {nextExam.days_remaining === 0 ? "Today!" : nextExam.days_remaining === 1 ? "1 Day" : `${nextExam.days_remaining} Days`}
-                </div>
-                <span style={{ fontSize: "11px", opacity: 0.9, fontWeight: 600 }}>Remaining</span>
-              </div>
+            <div style={{ display: "flex", gap: "10px" }}>
               <button
+                type="button"
                 className="secondary-button"
-                onClick={() => setActiveSection("timetable")}
-                style={{ background: "white", color: "#4338ca", border: "none", fontWeight: 700 }}
+                onClick={() => setActiveSection("profile")}
               >
-                View Timetable →
+                <User size={14} />
+                <span>Edit Profile</span>
               </button>
             </div>
           </div>
-        )}
 
-        {/* Daily Study Plan Mini-Tracker */}
-        {studyPlan && studyPlan.tasks && studyPlan.tasks.length > 0 && (
-          <section className="dashboard-section card" style={{ marginTop: "20px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "14px" }}>
-              <div>
-                <span className="section-label">DAILY PROGRESS</span>
-                <h3 style={{ margin: "2px 0", color: "#1e293b" }}>🎯 Today's Revision Targets</h3>
+          {/* Quick Metrics Row */}
+          <div className="metrics-row">
+            <div className="metric-tile" onClick={() => setActiveSection("study")} style={{ cursor: "pointer" }}>
+              <div className="metric-tile-label">
+                <span>Study Materials</span>
+                <BookOpen size={14} color="#64748b" />
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                <span style={{ fontSize: "13px", fontWeight: 700, color: "#475569" }}>
-                  {completedTasksCount}/{totalTasksCount} Completed
-                </span>
-                <button
-                  className="secondary-button"
-                  onClick={() => setActiveSection("planner")}
-                  style={{ padding: "6px 14px", fontSize: "12px" }}
-                >
-                  Full Plan →
-                </button>
-              </div>
+              <div className="metric-tile-value">{materials.length}</div>
+              <span className="metric-tile-sub">Indexed documents</span>
             </div>
-            <div style={{ display: "grid", gap: "10px" }}>
-              {studyPlan.tasks.slice(0, 3).map((task, idx) => (
-                <div
-                  key={task.id || idx}
-                  style={{
-                    padding: "12px 16px",
-                    background: task.completed ? "#f8fafc" : "#fff",
-                    border: "1px solid #e2e8f0",
-                    borderRadius: "10px",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: "12px",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(task.completed)}
-                      onChange={() => handleToggleTask(task.id, Boolean(task.completed))}
-                      style={{ width: "16px", height: "16px", cursor: "pointer", accentColor: "#4f46e5" }}
-                    />
-                    <div>
-                      <strong style={{ fontSize: "14px", color: task.completed ? "#94a3b8" : "#1e293b", textDecoration: task.completed ? "line-through" : "none" }}>
-                        {task.subject}: {task.topic}
-                      </strong>
-                      <span style={{ fontSize: "12px", color: "#64748b", marginLeft: "8px" }}>({task.activity})</span>
-                    </div>
-                  </div>
-                  <span style={{ fontSize: "12px", fontWeight: 700, color: "#4338ca", background: "#eef2ff", padding: "2px 8px", borderRadius: "6px" }}>
-                    {task.duration_minutes}m
+
+            <div className="metric-tile" onClick={() => setActiveSection("performance")} style={{ cursor: "pointer" }}>
+              <div className="metric-tile-label">
+                <span>Quiz Performance</span>
+                <BarChart3 size={14} color="#64748b" />
+              </div>
+              <div className="metric-tile-value">
+                <span>{avgScore !== null ? `${avgScore}%` : "—"}</span>
+                {avgScore !== null && (
+                  <span style={{ fontSize: "12px", color: avgScore >= 70 ? "#10b981" : "#f59e0b", fontWeight: 700 }}>
+                    {avgScore >= 70 ? "Proficient" : "Practicing"}
                   </span>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Feature Quick Launch Grid */}
-        <section className="dashboard-section card" style={{ marginTop: "20px" }}>
-          <div className="section-heading" style={{ marginBottom: "16px" }}>
-            <div>
-              <span className="section-label">QUICK ACCESS</span>
-              <h2>Explore Modules</h2>
-              <p>Direct shortcuts to your AI study tools and analytics.</p>
-            </div>
-          </div>
-
-          <div className="dashboard-grid">
-            <div className="dashboard-card study-card" onClick={() => setActiveSection("study")}>
-              <div className="dashboard-icon">📚</div>
-              <div className="card-number">01</div>
-              <h3>Study Material</h3>
-              <p>Upload and learn from your study PDFs.</p>
-              <span className="card-action">Open Materials →</span>
+                )}
+              </div>
+              <span className="metric-tile-sub">
+                {performanceHistory.length} quiz {performanceHistory.length === 1 ? "attempt" : "attempts"}
+              </span>
             </div>
 
-            <div className="dashboard-card" style={{ borderLeft: "4px solid #6366f1" }} onClick={() => setActiveSection("ask-ai")}>
-              <div className="dashboard-icon">🤖</div>
-              <div className="card-number">02</div>
-              <h3>Ask AI</h3>
-              <p>Direct question-answering grounded in your PDFs.</p>
-              <span className="card-action">Launch AI →</span>
+            <div className="metric-tile" onClick={() => setActiveSection("timetable")} style={{ cursor: "pointer" }}>
+              <div className="metric-tile-label">
+                <span>Upcoming Exams</span>
+                <CalendarDays size={14} color="#64748b" />
+              </div>
+              <div className="metric-tile-value" style={{ color: upcomingExamsCount > 0 ? "#d97706" : "inherit" }}>
+                {upcomingExamsCount}
+              </div>
+              <span className="metric-tile-sub">
+                {nextExam ? `Next: ${nextExam.subject}` : "No immediate tests"}
+              </span>
             </div>
 
-            <div className="dashboard-card quiz-card" onClick={() => setActiveSection("quiz")}>
-              <div className="dashboard-icon">📝</div>
-              <div className="card-number">03</div>
-              <h3>Quizzes</h3>
-              <p>Test your knowledge with AI-generated questions.</p>
-              <span className="card-action">Start Quiz →</span>
-            </div>
-
-            <div className="dashboard-card performance-card" onClick={() => setActiveSection("performance")}>
-              <div className="dashboard-icon">📊</div>
-              <div className="card-number">04</div>
-              <h3>Performance</h3>
-              <p>Track your learning performance and weak areas.</p>
-              <span className="card-action">View Progress →</span>
-            </div>
-
-            <div className="dashboard-card" style={{ borderLeft: "4px solid #ef4444" }} onClick={() => setActiveSection("mistakes")}>
-              <div className="dashboard-icon">❌</div>
-              <div className="card-number">05</div>
-              <h3>My Mistakes</h3>
-              <p>Track missed questions and target weak areas.</p>
-              <span className="card-action">Review Mistakes →</span>
-            </div>
-
-            <div className="dashboard-card" style={{ borderLeft: "4px solid #f59e0b" }} onClick={() => setActiveSection("timetable")}>
-              <div className="dashboard-icon">📅</div>
-              <div className="card-number">06</div>
-              <h3>Exam Timetable</h3>
-              <p>Schedule your exams and track day countdowns.</p>
-              <span className="card-action">Open Timetable →</span>
-            </div>
-
-            <div className="dashboard-card" style={{ borderLeft: "4px solid #10b981" }} onClick={() => setActiveSection("planner")}>
-              <div className="dashboard-icon">🎯</div>
-              <div className="card-number">07</div>
-              <h3>Daily Study Planner</h3>
-              <p>Adaptive revision schedules tailored to your goals.</p>
-              <span className="card-action">Open Planner →</span>
-            </div>
-
-            <div className="dashboard-card history-card" onClick={() => setActiveSection("pyq")}>
-              <div className="dashboard-icon">📄</div>
-              <div className="card-number">08</div>
-              <h3>PYQ Analysis</h3>
-              <p>Analyze previous year papers for recurring trends.</p>
-              <span className="card-action">Analyze PYQs →</span>
+            <div className="metric-tile" onClick={() => setActiveSection("mistakes")} style={{ cursor: "pointer" }}>
+              <div className="metric-tile-label">
+                <span>Review Mistakes</span>
+                <AlertTriangle size={14} color="#64748b" />
+              </div>
+              <div className="metric-tile-value" style={{ color: mistakes.length > 0 ? "#dc2626" : "inherit" }}>
+                {mistakes.length}
+              </div>
+              <span className="metric-tile-sub">
+                {mistakes.length > 0 ? "Targeted remedial items" : "All clean!"}
+              </span>
             </div>
           </div>
         </section>
+
+        {/* Bento Grid Layout (Asymmetrical Modern Hierarchy) */}
+        <div className="bento-grid">
+          {/* Bento Cell 1: Today's Active Focus (Hero - 7 cols) */}
+          <div className="bento-card bento-hero bento-col-7">
+            <div className="bento-card-header">
+              <span className="bento-card-tag">
+                <Target size={13} color="#4f46e5" />
+                <span>Today's Active Focus</span>
+              </span>
+              {activeFocusTask?.duration_minutes ? (
+                <span className="meta-pill" style={{ background: "#eef2ff", borderColor: "#c7d2fe", color: "#4338ca", fontWeight: 700 }}>
+                  <Clock size={12} /> {activeFocusTask.duration_minutes}m Target
+                </span>
+              ) : (
+                <span className="meta-pill" style={{ background: "#f8fafc", color: "#64748b" }}>
+                  Active Module
+                </span>
+              )}
+            </div>
+
+            <div className="hero-focus-body">
+              <div>
+                <h3 className="hero-focus-headline">
+                  {activeFocusTask
+                    ? `${activeFocusTask.subject}: ${activeFocusTask.topic}`
+                    : activeSubject
+                    ? `Core Revision: ${activeSubject}`
+                    : "Welcome to your Personal AI Study Hub"}
+                </h3>
+                <p className="hero-focus-details">
+                  {activeFocusTask
+                    ? `Activity: ${activeFocusTask.activity || "Concept Review & Practice"}. Grounded in your uploaded course materials and recent quiz analytics.`
+                    : activeSubject
+                    ? `Ready to explore study notes, generate active recall quizzes, or review previous exams for ${activeSubject}.`
+                    : "Upload your syllabus or study materials to receive tailored revision schedules and AI quizzes."}
+                </p>
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", marginTop: "12px" }}>
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={() => {
+                    if (activeFocusTask) {
+                      setActiveSection("ask-ai");
+                    } else if (materials.length > 0) {
+                      setActiveSection("ask-ai");
+                    } else {
+                      setActiveSection("study");
+                    }
+                  }}
+                >
+                  <Bot size={15} />
+                  <span>Start Study Session</span>
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => setActiveSection("planner")}
+                >
+                  <Target size={14} />
+                  <span>View Study Schedule</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Bento Cell 2: Upcoming Exam Countdown Alert (5 cols) */}
+          <div className="bento-card bento-exam-card bento-col-5">
+            <div className="bento-card-header">
+              <span className="bento-card-tag">
+                <CalendarDays size={13} color="#fbbf24" />
+                <span>Upcoming Exam Alert</span>
+              </span>
+              {nextExam && (
+                <span className="exam-countdown-pill">
+                  {nextExam.days_remaining === 0 ? "Today" : nextExam.days_remaining === 1 ? "1 Day Left" : `${nextExam.days_remaining} Days Left`}
+                </span>
+              )}
+            </div>
+
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+              {nextExam ? (
+                <div>
+                  <h3 className="bento-card-title" style={{ fontSize: "20px", color: "#ffffff", marginBottom: "8px" }}>
+                    {nextExam.subject}
+                  </h3>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px", fontSize: "13px", color: "#94a3b8" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "7px" }}>
+                      <Calendar size={14} color="#64748b" />
+                      <span>{nextExam.exam_date}</span>
+                    </div>
+                    {(nextExam.start_time || nextExam.end_time) && (
+                      <div style={{ display: "flex", alignItems: "center", gap: "7px" }}>
+                        <Clock size={14} color="#64748b" />
+                        <span>{nextExam.start_time || ""}{nextExam.end_time ? ` - ${nextExam.end_time}` : ""}</span>
+                      </div>
+                    )}
+                    {nextExam.venue && (
+                      <div style={{ display: "flex", alignItems: "center", gap: "7px" }}>
+                        <MapPin size={14} color="#64748b" />
+                        <span>Venue: {nextExam.venue}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <h3 className="bento-card-title" style={{ fontSize: "17px", color: "#ffffff", marginBottom: "6px" }}>
+                    No Imminent Exams
+                  </h3>
+                  <p style={{ fontSize: "13px", color: "#94a3b8", margin: "4px 0" }}>
+                    Keep consistent daily revisions. Add your upcoming midterms and finals to stay organized.
+                  </p>
+                </div>
+              )}
+
+              <div style={{ marginTop: "18px" }}>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => setActiveSection("timetable")}
+                  style={{ background: "rgba(255, 255, 255, 0.1)", borderColor: "rgba(255, 255, 255, 0.2)", color: "#ffffff" }}
+                >
+                  <span>{nextExam ? "Full Timetable →" : "Add Exam Schedule +"}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Bento Cell 3: Subject Readiness & Health (4 cols) */}
+          <div className="bento-card bento-col-4">
+            <div className="bento-card-header">
+              <span className="bento-card-tag">
+                <BarChart3 size={13} color="#4f46e5" />
+                <span>Subject Readiness</span>
+              </span>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setActiveSection("performance")}
+                style={{ padding: "3px 8px", fontSize: "11px" }}
+              >
+                Analytics →
+              </button>
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: "4px", flex: 1 }}>
+              {uniqueSubjects.length > 0 ? (
+                uniqueSubjects.map((subj) => {
+                  const data = subjectHealthScores[subj];
+                  const score = data ? Math.round(data.total / data.count) : null;
+                  const isMastered = score !== null && score >= 75;
+                  const isAttention = score !== null && score < 50;
+
+                  return (
+                    <div key={subj} className="health-meter-item">
+                      <div className="health-meter-header">
+                        <strong>{subj}</strong>
+                        <span style={{
+                          fontSize: "11px",
+                          fontWeight: 700,
+                          color: isMastered ? "#10b981" : isAttention ? "#ef4444" : score !== null ? "#4f46e5" : "#94a3b8"
+                        }}>
+                          {score !== null ? `${score}%` : "Untested"}
+                        </span>
+                      </div>
+                      <div className="health-meter-bar-bg">
+                        <div
+                          className="health-meter-bar-fill"
+                          style={{
+                            width: score !== null ? `${Math.min(100, Math.max(10, score))}%` : "15%",
+                            backgroundColor: isMastered ? "#10b981" : isAttention ? "#ef4444" : score !== null ? "#4f46e5" : "#cbd5e1"
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div style={{ textAlign: "center", padding: "20px 0", color: "#94a3b8", fontSize: "13px" }}>
+                  Upload study materials to begin tracking subject readiness.
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Bento Cell 4: Today's Revision Targets Checklist (4 cols) */}
+          <div className="bento-card bento-col-4">
+            <div className="bento-card-header">
+              <span className="bento-card-tag">
+                <CheckSquare size={13} color="#4f46e5" />
+                <span>Today's Revision Plan</span>
+              </span>
+              <span style={{ fontSize: "11px", fontWeight: 700, color: "#64748b" }}>
+                {completedTasksCount}/{totalTasksCount || 0}
+              </span>
+            </div>
+
+            <div className="bento-task-list" style={{ flex: 1 }}>
+              {studyPlan?.tasks && studyPlan.tasks.length > 0 ? (
+                studyPlan.tasks.slice(0, 3).map((task, idx) => (
+                  <div key={task.id || idx} className="bento-task-item">
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0, flex: 1 }}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(task.completed)}
+                        onChange={() => handleToggleTask(task.id, Boolean(task.completed))}
+                        style={{ width: "15px", height: "15px", cursor: "pointer", accentColor: "#4f46e5", flexShrink: 0 }}
+                      />
+                      <span className={`bento-task-title ${task.completed ? "completed" : ""}`} style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {task.topic || task.subject}
+                      </span>
+                    </div>
+                    <span style={{ fontSize: "11px", fontWeight: 700, color: "#4f46e5", background: "#eef2ff", padding: "2px 6px", borderRadius: "4px", flexShrink: 0 }}>
+                      {task.duration_minutes}m
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <div style={{ textAlign: "center", padding: "20px 0", color: "#94a3b8", fontSize: "13px" }}>
+                  No revision plan generated yet today.
+                  <div style={{ marginTop: "10px" }}>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => setActiveSection("planner")}
+                      style={{ fontSize: "12px" }}
+                    >
+                      Generate Daily Plan →
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {studyPlan?.tasks && studyPlan.tasks.length > 0 && (
+              <div style={{ marginTop: "12px", textAlign: "right" }}>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => setActiveSection("planner")}
+                  style={{ padding: "4px 10px", fontSize: "11.5px" }}
+                >
+                  Full Checklist →
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Bento Cell 5: AI Diagnostic Priority (4 cols) */}
+          <div className="bento-card bento-col-4">
+            <div className="bento-card-header">
+              <span className="bento-card-tag">
+                <Sparkles size={13} color="#16a34a" />
+                <span>AI Diagnostic Priority</span>
+              </span>
+              {recommendations && recommendations[0]?.priority && (
+                <span
+                  className="meta-pill"
+                  style={{
+                    fontSize: "10px",
+                    fontWeight: 700,
+                    background: recommendations[0].priority === "High" ? "#fef2f2" : "#eef2ff",
+                    color: recommendations[0].priority === "High" ? "#dc2626" : "#4338ca",
+                    borderColor: recommendations[0].priority === "High" ? "#fecaca" : "#c7d2fe"
+                  }}
+                >
+                  {recommendations[0].priority} Priority
+                </span>
+              )}
+            </div>
+
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+              {recommendations && recommendations.length > 0 ? (
+                <div>
+                  <h4 style={{ margin: "0 0 6px", fontSize: "14.5px", fontWeight: 700, color: "#0f172a" }}>
+                    {recommendations[0].title}
+                  </h4>
+                  <p style={{ margin: 0, fontSize: "12.5px", color: "#475569", lineHeight: "1.5" }}>
+                    {recommendations[0].recommendation || recommendations[0].reason}
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <h4 style={{ margin: "0 0 6px", fontSize: "14.5px", fontWeight: 700, color: "#0f172a" }}>
+                    Diagnostic Diagnostics Ready
+                  </h4>
+                  <p style={{ margin: 0, fontSize: "12.5px", color: "#64748b", lineHeight: "1.5" }}>
+                    Take your first subject quiz to receive personalized AI recommendations and remedial drills.
+                  </p>
+                </div>
+              )}
+
+              <div style={{ marginTop: "16px" }}>
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={() => {
+                    if (recommendations && recommendations.length > 0) {
+                      if (recommendations[0].action_type === "remedial_quiz") {
+                        setActiveSection("mistakes");
+                      } else if (recommendations[0].action_type === "study_plan") {
+                        setActiveSection("planner");
+                      } else {
+                        setActiveSection("performance");
+                      }
+                    } else {
+                      setActiveSection("quiz");
+                    }
+                  }}
+                  style={{ width: "100%", fontSize: "12.5px" }}
+                >
+                  <span>
+                    {recommendations && recommendations.length > 0
+                      ? recommendations[0].action_label || "Take Remedial Drill →"
+                      : "Start Practice Quiz →"}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     );
   };
@@ -2266,7 +3158,7 @@ useEffect(() => {
   const renderExamTimetable = () => (
     <div className="page-card">
       <div className="page-title">
-        <span>📅</span>
+        <CalendarDays size={22} className="title-icon" />
         <div>
           <span className="section-label">ACADEMIC SCHEDULE</span>
           <h2>Exam Timetable</h2>
@@ -2304,7 +3196,7 @@ useEffect(() => {
                 marginBottom: "8px",
               }}
             >
-              ⚡ NEXT UPCOMING EXAM
+              UPCOMING EXAM
             </span>
             <h3 style={{ margin: "4px 0", fontSize: "24px", color: "white" }}>
               {nextExam.subject}
@@ -2319,14 +3211,14 @@ useEffect(() => {
                 flexWrap: "wrap",
               }}
             >
-              <span>📅 {nextExam.exam_date}</span>
+              <span><Calendar size={14} style={{ verticalAlign: "-2px", marginRight: "5px" }} /> {nextExam.exam_date}</span>
               {(nextExam.start_time || nextExam.end_time) && (
                 <span>
-                  ⏰ {nextExam.start_time || ""}
+                  <Clock size={14} style={{ verticalAlign: "-2px", marginRight: "5px" }} /> {nextExam.start_time || ""}
                   {nextExam.end_time ? ` - ${nextExam.end_time}` : ""}
                 </span>
               )}
-              {nextExam.venue && <span>📍 {nextExam.venue}</span>}
+              {nextExam.venue && <span><MapPin size={14} style={{ verticalAlign: "-2px", marginRight: "5px" }} /> {nextExam.venue}</span>}
             </div>
           </div>
 
@@ -2363,7 +3255,7 @@ useEffect(() => {
             color: "#64748b",
           }}
         >
-          <span style={{ fontSize: "24px", display: "block", marginBottom: "6px" }}>🎯</span>
+          <div style={{ marginBottom: "6px", color: "#94a3b8" }}><Target size={28} /></div>
           <strong>No upcoming exams scheduled.</strong>
           <p style={{ margin: "4px 0 0", fontSize: "13px" }}>
             Add your exam dates below to start tracking your revision countdown!
@@ -2390,7 +3282,7 @@ useEffect(() => {
           }}
         >
           <h3 style={{ margin: 0, fontSize: "17px", color: "#1e293b" }}>
-            {examEditingId ? "✏️ Edit Scheduled Exam" : "➕ Schedule an Exam"}
+            {examEditingId ? "Edit Scheduled Exam" : "Schedule an Exam"}
           </h3>
           {examEditingId && (
             <button
@@ -2608,7 +3500,7 @@ useEffect(() => {
       {/* Upcoming Exams List */}
       <div>
         <h3 style={{ margin: "0 0 14px", fontSize: "17px", color: "#1e293b" }}>
-          📋 Upcoming & Scheduled Exams ({exams.length})
+          Scheduled Exams ({exams.length})
         </h3>
 
         {exams.length === 0 ? (
@@ -2697,14 +3589,14 @@ useEffect(() => {
                         flexWrap: "wrap",
                       }}
                     >
-                      <span>📅 {ex.exam_date}</span>
+                      <span><Calendar size={14} style={{ verticalAlign: "-2px", marginRight: "5px" }} /> {ex.exam_date}</span>
                       {(ex.start_time || ex.end_time) && (
                         <span>
-                          ⏰ {ex.start_time || ""}
+                          <Clock size={14} style={{ verticalAlign: "-2px", marginRight: "5px" }} /> {ex.start_time || ""}
                           {ex.end_time ? ` - ${ex.end_time}` : ""}
                         </span>
                       )}
-                      {ex.venue && <span>📍 {ex.venue}</span>}
+                      {ex.venue && <span><MapPin size={14} style={{ verticalAlign: "-2px", marginRight: "5px" }} /> {ex.venue}</span>}
                     </div>
                   </div>
 
@@ -2715,7 +3607,7 @@ useEffect(() => {
                       className="secondary-button"
                       style={{ padding: "6px 14px", fontSize: "12px" }}
                     >
-                      ✏️ Edit
+                      Edit
                     </button>
                     <button
                       type="button"
@@ -2728,7 +3620,7 @@ useEffect(() => {
                         borderColor: "#fca5a5",
                       }}
                     >
-                      🗑️ Delete
+                      Delete
                     </button>
                   </div>
                 </div>
@@ -2747,7 +3639,7 @@ useEffect(() => {
   const renderStudyPlanner = () => (
     <div className="page-card">
       <div className="page-title">
-        <span>🎯</span>
+        <Target size={22} className="title-icon" />
         <div>
           <span className="section-label">ADAPTIVE REVISION</span>
           <h2>Daily Study Planner</h2>
@@ -2826,8 +3718,8 @@ useEffect(() => {
           {planLoading
             ? "Generating Plan..."
             : studyPlan
-            ? "🔄 Regenerate Today's Plan"
-            : "⚡ Generate Study Plan"}
+            ? "Regenerate Plan"
+            : "Generate Study Plan"}
         </button>
       </div>
 
@@ -2889,15 +3781,34 @@ useEffect(() => {
                   }}
                 >
                   <div>
-                    <strong style={{ fontSize: "15px", color: "#1e293b" }}>
-                      📅 Plan for {studyPlan.plan_date}
-                    </strong>
-                    <span style={{ fontSize: "13px", color: "#64748b", marginLeft: "12px" }}>
-                      Target: {studyPlan.target_minutes}m | Allocated: {studyPlan.total_allocated_minutes}m
-                    </span>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                      <strong style={{ fontSize: "15px", color: "#1e293b" }}>
+                        Plan for {studyPlan.plan_date}
+                      </strong>
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 700,
+                          padding: "2px 8px",
+                          borderRadius: "999px",
+                          background: "#e0e7ff",
+                          color: "#4338ca",
+                        }}
+                      >
+                        Adaptive Sync Active
+                      </span>
+                    </div>
+                    <div style={{ fontSize: "12px", color: "#64748b", marginTop: "4px" }}>
+                      Target: <strong>{studyPlan.target_minutes}m</strong> | Allocated: <strong>{studyPlan.total_allocated_minutes}m</strong>
+                      {studyPlan.updated_at && (
+                        <span style={{ marginLeft: "10px" }}>
+                          • Last Updated: <strong>{new Date(studyPlan.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</strong>
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div style={{ fontSize: "13px", fontWeight: 700, color: "#334155" }}>
-                    ✅ Completed: {completedTasks}/{totalTasks} tasks ({completedMinutes}m / {studyPlan.total_allocated_minutes}m)
+                    Completed: {completedTasks}/{totalTasks} tasks ({completedMinutes}m / {studyPlan.total_allocated_minutes}m)
                   </div>
                 </div>
 
@@ -3004,7 +3915,7 @@ useEffect(() => {
                               borderRadius: "6px",
                             }}
                           >
-                            {task.priority === "Urgent" ? "⚡ URGENT" : task.priority.toUpperCase()}
+                            {task.priority === "Urgent" ? "HIGH PRIORITY" : task.priority.toUpperCase()}
                           </span>
 
                           {task.days_remaining !== null && task.days_remaining !== undefined && (
@@ -3018,7 +3929,7 @@ useEffect(() => {
                                 borderRadius: "6px",
                               }}
                             >
-                              📅 Exam in {task.days_remaining}d
+                              Exam in {task.days_remaining}d
                             </span>
                           )}
                         </div>
@@ -3031,7 +3942,7 @@ useEffect(() => {
                             marginTop: "4px",
                           }}
                         >
-                          📌 {task.activity} &bull; <span style={{ color: "#334155" }}>{task.topic}</span>
+                          <Pin size={14} style={{ verticalAlign: "-2px", marginRight: "4px", color: "#4f46e5" }} /> {task.activity} &bull; <span style={{ color: "#334155" }}>{task.topic}</span>
                         </div>
 
                         <div
@@ -3045,7 +3956,7 @@ useEffect(() => {
                             borderRadius: "8px",
                           }}
                         >
-                          💡 <strong>Why this was recommended:</strong> {task.reason}
+                          <Lightbulb size={14} style={{ verticalAlign: "-2px", marginRight: "4px", color: "#f59e0b" }} /> <strong>Rationale:</strong> {task.reason}
                         </div>
                       </div>
                     </div>
@@ -3066,7 +3977,7 @@ useEffect(() => {
                       </span>
                       {isCompleted && (
                         <div style={{ fontSize: "11px", fontWeight: 700, color: "#10b981", marginTop: "4px" }}>
-                          ✓ DONE
+                          DONE
                         </div>
                       )}
                     </div>
@@ -3087,7 +3998,7 @@ useEffect(() => {
             color: "#64748b",
           }}
         >
-          <span style={{ fontSize: "28px", display: "block", marginBottom: "8px" }}>📚</span>
+          <div style={{ marginBottom: "8px", color: "#94a3b8" }}><BookOpen size={32} /></div>
           <strong style={{ fontSize: "15px", color: "#334155" }}>
             No study plan generated for today yet.
           </strong>
@@ -3101,7 +4012,7 @@ useEffect(() => {
             disabled={planLoading}
             style={{ padding: "9px 22px" }}
           >
-            {planLoading ? "Generating..." : "⚡ Generate Today's Plan →"}
+            {planLoading ? "Generating..." : "Generate Today's Plan →"}
           </button>
         </div>
       )}
@@ -3112,80 +4023,399 @@ useEffect(() => {
   // Ask AI Dedicated View
   // ============================================================
 
-  const renderAskAI = () => (
-    <section className="ask-ai-panel page-card">
-      <div className="ask-ai-header">
-        <div className="ai-title-icon">🤖</div>
-        <div>
-          <span className="section-label">YOUR AI STUDY PARTNER</span>
-          <h2>Ask AI Anything</h2>
-          <p>
-            Ask questions about your selected study material and get answers
-            based on your PDFs.
-          </p>
-        </div>
-      </div>
+  // ============================================================
+  // Ask AI Dedicated View (Feature 4: Conversational Memory)
+  // ============================================================
 
+  const renderAskAI = () => (
+    <div style={{ display: "grid", gridTemplateColumns: "280px 1fr", gap: "20px", alignItems: "start" }}>
+      {/* Conversation History Sidebar */}
       <div
+        className="page-card"
         style={{
-          display: "grid",
-          gridTemplateColumns: "minmax(220px, 0.8fr) minmax(280px, 1.2fr)",
+          padding: "18px",
+          display: "flex",
+          flexDirection: "column",
           gap: "14px",
-          marginBottom: "18px",
+          maxHeight: "calc(100vh - 180px)",
+          overflowY: "auto",
         }}
       >
-        <div className="active-subject-box">
-          <label>🎯 Active Subject</label>
-          <select
-            value={activeSubject}
-            onChange={(e) => setActiveSubject(e.target.value)}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <h3 style={{ margin: 0, fontSize: "16px", color: "#1e293b", display: "flex", alignItems: "center", gap: "6px" }}>
+            <MessageSquare size={17} color="#4f46e5" />
+            Chats
+          </h3>
+          <button
+            type="button"
+            className="primary-button"
+            onClick={startNewConversation}
+            style={{ padding: "6px 12px", fontSize: "12px", display: "flex", alignItems: "center", gap: "4px" }}
+            title="Start a fresh conversation"
           >
-            <option value="">Select subject</option>
-            {(student.subjects || []).filter(Boolean).map((subject, index) => (
-              <option key={`${subject}-${index}`} value={subject}>
-                {subject}
-              </option>
-            ))}
-          </select>
+            <Plus size={14} />
+            New Chat
+          </button>
         </div>
 
-        <div className="selected-material-bar">
-          <span>📄 Study Material:</span>
-          <strong>{selectedMaterial || "No material selected"}</strong>
-        </div>
-      </div>
-
-      <div className="active-subject-note">
-        Questions and quizzes will use <strong>{activeSubject || "your selected subject"}</strong>.
-        Your PDF is assigned to the subject you choose when uploading it.
-      </div>
-
-      <div className="ask-input-area">
-        <textarea
-          placeholder="Ask a question about your study material..."
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-        />
-
-        <button
-          className="primary-button ask-button"
-          onClick={askAI}
-          disabled={loading}
-        >
-          {loading ? "Thinking..." : "Ask AI →"}
-        </button>
-      </div>
-
-      {answer && (
-        <div className="answer modern-answer">
-          <div className="answer-heading">
-            <span>🤖</span>
-            <h3>AI Answer</h3>
+        {conversationsLoading ? (
+          <div style={{ fontSize: "12px", color: "#64748b", textAlign: "center", padding: "16px" }}>
+            Loading chats...
           </div>
-          <p>{answer}</p>
+        ) : conversations.length === 0 ? (
+          <div style={{ textAlign: "center", padding: "24px 8px", color: "#94a3b8", fontSize: "13px" }}>
+            <MessageSquare size={22} style={{ marginBottom: "6px", color: "#94a3b8" }} />
+            <p style={{ margin: "6px 0 0" }}>No conversation history yet. Ask a question to begin!</p>
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            {conversations.map((c) => {
+              const isActive = activeConversationId === c.id;
+              return (
+                <div
+                  key={c.id}
+                  onClick={() => selectConversation(c.id)}
+                  style={{
+                    padding: "10px 12px",
+                    borderRadius: "10px",
+                    border: `1px solid ${isActive ? "#818cf8" : "#e2e8f0"}`,
+                    background: isActive ? "#eef2ff" : "#f8fafc",
+                    cursor: "pointer",
+                    transition: "all 0.15s ease",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "8px",
+                  }}
+                >
+                  <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>
+                    <strong style={{ fontSize: "13px", color: isActive ? "#3730a3" : "#334155", display: "block", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      {c.title}
+                    </strong>
+                    <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>
+                      {c.message_count} msgs {c.subject ? `• ${c.subject}` : ""}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => deleteConversationHandler(c.id, e)}
+                    style={{
+                      background: "transparent",
+                      border: "none",
+                      color: "#94a3b8",
+                      cursor: "pointer",
+                      padding: "4px",
+                      borderRadius: "6px",
+                      display: "flex",
+                      alignItems: "center",
+                    }}
+                    title="Delete conversation"
+                    onMouseEnter={(e) => (e.currentTarget.style.color = "#ef4444")}
+                    onMouseLeave={(e) => (e.currentTarget.style.color = "#94a3b8")}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Main Ask AI Chat Panel */}
+      <section className="ask-ai-panel page-card" style={{ margin: 0 }}>
+        <div className="ask-ai-header">
+          <div className="ai-title-icon"><Bot size={24} color="#4f46e5" /></div>
+          <div>
+            <span className="section-label">YOUR AI STUDY PARTNER</span>
+            <h2>Ask AI with Conversational Memory</h2>
+            <p>
+              Ask questions about your study PDFs. Ask AI remembers previous context for follow-up questions!
+            </p>
+          </div>
         </div>
-      )}
-    </section>
+
+        {conversationError && (
+          <div className="error-message" style={{ marginBottom: "14px" }}>
+            {conversationError}
+          </div>
+        )}
+
+        {/* Subject Selection & Multi-PDF Scope Badge */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "minmax(200px, 0.8fr) minmax(260px, 1.2fr)",
+            gap: "14px",
+            marginBottom: "16px",
+          }}
+        >
+          <div className="active-subject-box">
+            <label><Target size={14} style={{ verticalAlign: "-2px", marginRight: "6px", color: "#4f46e5" }} /> Active Subject</label>
+            <select
+              value={activeSubject}
+              onChange={(e) => handleAskAISubjectChange(e.target.value)}
+            >
+              <option value="">Select subject</option>
+              {(student.subjects || []).filter(Boolean).map((subject, index) => (
+                <option key={`${subject}-${index}`} value={subject}>
+                  {subject}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div
+            className="selected-material-bar"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "10px",
+              padding: "10px 14px",
+              background: "#f0fdf4",
+              border: "1px solid #bbf7d0",
+              borderRadius: "10px",
+              color: "#166534",
+              fontSize: "13px",
+            }}
+          >
+            <BookOpen size={18} style={{ color: "#4f46e5" }} />
+            <div>
+              <strong>
+                {activeSubject
+                  ? `AI searches all ${materials.filter((m) => (m.subject || "").trim().toLowerCase() === activeSubject.trim().toLowerCase()).length} study materials in ${activeSubject}`
+                  : "Select an active subject to begin"}
+              </strong>
+              <div style={{ fontSize: "11px", color: "#15803d", marginTop: "2px" }}>
+                Automatic multi-PDF search across all units and topics
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Empty Material Notice for Active Subject */}
+        {activeSubject && materials.filter((m) => (m.subject || "").trim().toLowerCase() === activeSubject.trim().toLowerCase()).length === 0 && (
+          <div
+            style={{
+              padding: "12px 16px",
+              background: "#fffbeb",
+              border: "1px solid #fde68a",
+              borderRadius: "10px",
+              color: "#b45309",
+              fontSize: "13px",
+              marginBottom: "16px",
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+            }}
+          >
+            <AlertTriangle size={18} style={{ color: "#f59e0b" }} />
+            <span>No study materials uploaded for <strong>{activeSubject}</strong>. Please upload study materials in the Study Materials section first.</span>
+          </div>
+        )}
+
+        {/* Informational Message */}
+        {activeSubject && materials.filter((m) => (m.subject || "").trim().toLowerCase() === activeSubject.trim().toLowerCase()).length > 0 && (
+          <div
+            style={{
+              padding: "9px 14px",
+              background: "#eff6ff",
+              border: "1px solid #bfdbfe",
+              borderRadius: "8px",
+              color: "#1d4ed8",
+              fontSize: "12px",
+              marginBottom: "16px",
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+            }}
+          >
+            <Lightbulb size={18} style={{ color: "#f59e0b" }} />
+            <span>AI automatically searches all study materials uploaded for your selected subject ({materials.filter((m) => (m.subject || "").trim().toLowerCase() === activeSubject.trim().toLowerCase()).length} PDFs available). Ask about any unit, topic or concept!</span>
+          </div>
+        )}
+
+        {/* Message Thread Feed (Active Conversation) */}
+        {activeConversationMessages.length > 0 ? (
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: "12px",
+              marginBottom: "20px",
+              padding: "16px",
+              background: "#f8fafc",
+              borderRadius: "14px",
+              border: "1px solid #e2e8f0",
+              maxHeight: "420px",
+              overflowY: "auto",
+            }}
+          >
+            {activeConversationMessages.map((msg, idx) => {
+              const isUser = msg.role === "user";
+              return (
+                <div
+                  key={msg.id || idx}
+                  style={{
+                    alignSelf: isUser ? "flex-end" : "flex-start",
+                    maxWidth: "80%",
+                    padding: "12px 16px",
+                    borderRadius: "14px",
+                    background: isUser ? "#4f46e5" : "white",
+                    color: isUser ? "white" : "#1e293b",
+                    boxShadow: "0 2px 6px rgba(0,0,0,0.04)",
+                    border: isUser ? "none" : "1px solid #e2e8f0",
+                  }}
+                >
+                  <div style={{ fontSize: "11px", fontWeight: 700, marginBottom: "4px", opacity: 0.85 }}>
+                    {isUser ? "You" : "Assistant (Agentic AI)"}
+                  </div>
+                  <div style={{ fontSize: "14px", lineHeight: 1.6 }}>
+                    <MarkdownRenderer content={msg.content} isUser={isUser} />
+                  </div>
+
+                  {/* Feature 5: Compact Actions Performed / Tools Used Badge Section */}
+                  {!isUser && msg.tools_used && msg.tools_used.length > 0 && (
+                    <div
+                      style={{
+                        marginTop: "10px",
+                        paddingTop: "8px",
+                        borderTop: "1px solid #e2e8f0",
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "6px",
+                        alignItems: "center",
+                      }}
+                    >
+                      <span style={{ fontSize: "11px", fontWeight: 700, color: "#475569" }}>
+                        Tools utilized:
+                      </span>
+                      {msg.tools_used.map((toolName, tIdx) => (
+                        <span
+                          key={tIdx}
+                          style={{
+                            fontSize: "11px",
+                            fontWeight: 600,
+                            background: "#e0e7ff",
+                            color: "#3730a3",
+                            padding: "2px 8px",
+                            borderRadius: "6px",
+                          }}
+                        >
+                          {toolName.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Phase 6: Clean Verified Sources (Prevents [object Object]) */}
+                  {!isUser && (() => {
+                    const citations = formatSources(msg.sources, msg.source_citations);
+                    if (!citations || citations.length === 0) return null;
+                    return (
+                      <div
+                        style={{
+                          marginTop: "8px",
+                          paddingTop: "6px",
+                          borderTop: "1px solid #e2e8f0",
+                          display: "flex",
+                          flexWrap: "wrap",
+                          gap: "6px",
+                          alignItems: "center",
+                        }}
+                      >
+                        <span style={{ fontSize: "11px", fontWeight: 700, color: "#475569" }}>
+                          Verified Sources:
+                        </span>
+                        {citations.map((c, cIdx) => (
+                          <span
+                            key={cIdx}
+                            style={{
+                              fontSize: "11px",
+                              fontWeight: 600,
+                              background: "#f1f5f9",
+                              color: "#334155",
+                              border: "1px solid #cbd5e1",
+                              padding: "2px 8px",
+                              borderRadius: "6px",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "4px",
+                            }}
+                          >
+                            {c}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </div>
+              );
+            })}
+          </div>
+        ) : answer ? (
+          /* Backward compatible single answer view if no conversation was active yet */
+          <div className="answer modern-answer" style={{ marginBottom: "16px" }}>
+            <div className="answer-heading">
+              <Bot size={18} style={{ color: "#4f46e5" }} />
+              <h3>AI Answer</h3>
+            </div>
+            <div style={{ fontSize: "14px", lineHeight: 1.6 }}>
+              <MarkdownRenderer content={answer} isUser={false} />
+            </div>
+          </div>
+        ) : (
+          <div
+            style={{
+              padding: "20px",
+              background: "#f8fafc",
+              border: "1px dashed #cbd5e1",
+              borderRadius: "12px",
+              textAlign: "center",
+              color: "#64748b",
+              marginBottom: "18px",
+              fontSize: "13px",
+            }}
+          >
+            <strong>Academic AI Assistant ready:</strong> Ask anything such as:
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "center", marginTop: "10px" }}>
+              <span style={{ background: "#e2e8f0", padding: "4px 10px", borderRadius: "12px", fontSize: "12px", color: "#334155" }}>"Help me prepare for my upcoming exam"</span>
+              <span style={{ background: "#e2e8f0", padding: "4px 10px", borderRadius: "12px", fontSize: "12px", color: "#334155" }}>"What should I study today?"</span>
+              <span style={{ background: "#e2e8f0", padding: "4px 10px", borderRadius: "12px", fontSize: "12px", color: "#334155" }}>"How am I performing?"</span>
+              <span style={{ background: "#e2e8f0", padding: "4px 10px", borderRadius: "12px", fontSize: "12px", color: "#334155" }}>"Explain my last quiz mistake"</span>
+            </div>
+          </div>
+        )}
+
+        {/* Input Textarea & Submit */}
+        <div className="ask-input-area">
+          <textarea
+            placeholder={
+              activeConversationMessages.length > 0
+                ? "Ask a follow-up or any request (e.g. 'What should I study today?', 'Help me prepare for my exam', 'Explain my mistakes')..."
+                : "Ask your AI Assistant anything: study plan, weak topics, exam prep, mistakes, or syllabus concepts..."
+            }
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            disabled={loading}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                askAI();
+              }
+            }}
+          />
+
+          <button
+            className="primary-button ask-button"
+            onClick={askAI}
+            disabled={loading || !question.trim()}
+          >
+            {loading ? "Agent Thinking & Executing Tools..." : "Ask Agent →"}
+          </button>
+        </div>
+      </section>
+    </div>
   );
 
   // ============================================================
@@ -3195,7 +4425,7 @@ useEffect(() => {
   const renderStudyMaterial = () => (
     <div className="page-card">
       <div className="page-title">
-        <span>📚</span>
+        <BookOpen size={22} className="title-icon" />
         <div>
           <span className="section-label">LEARNING RESOURCES</span>
           <h2>Study Material</h2>
@@ -3204,7 +4434,7 @@ useEffect(() => {
       </div>
 
       <div className="upload-box">
-        <div className="upload-icon">📄</div>
+        <div className="upload-icon"><FileText size={38} color="#4f46e5" /></div>
         <h3>Upload Study Material</h3>
         <p>
           Choose the subject yourself. The system will not guess the subject
@@ -3252,7 +4482,7 @@ useEffect(() => {
       </div>
 
       <div className="active-subject-box study-active-subject">
-        <label>🎯 Active Subject</label>
+        <label><Target size={14} style={{ verticalAlign: "-2px", marginRight: "6px", color: "#4f46e5" }} /> Active Subject</label>
         <select
           value={activeSubject}
           onChange={(e) => setActiveSubject(e.target.value)}
@@ -3268,18 +4498,18 @@ useEffect(() => {
 
       <div className="content-divider"></div>
 
-      <h3 className="subsection-title">📚 Available Study Materials</h3>
+      <h3 className="subsection-title"><BookOpen size={18} style={{ verticalAlign: "-3px", marginRight: "6px", color: "#4f46e5" }} /> Available Study Materials</h3>
 
       {!materials.length ? (
         <div className="empty-state">
-          <span>📂</span>
+          <FolderOpen size={32} style={{ color: "#94a3b8", marginBottom: "8px" }} />
           <p>No study materials uploaded yet.</p>
         </div>
       ) : (
         <div className="materials-grid">
           {materials.map((material) => (
             <div className="material-item" key={material.id}>
-              <div className="material-icon">📄</div>
+              <div className="material-icon"><FileText size={22} color="#4f46e5" /></div>
               <div>
                 <h4>{material.subject}</h4>
                 <p>{material.filename}</p>
@@ -3299,7 +4529,7 @@ useEffect(() => {
   const renderQuiz = () => (
     <div className="page-card">
       <div className="page-title">
-        <span>📝</span>
+        <CheckSquare size={22} className="title-icon" />
         <div>
           <span className="section-label">PRACTICE & LEARN</span>
           <h2>AI Quiz</h2>
@@ -3308,7 +4538,7 @@ useEffect(() => {
       </div>
 
       <div className="quiz-generator-box">
-        <label>🎯 Active Subject</label>
+        <label><Target size={14} style={{ verticalAlign: "-2px", marginRight: "6px", color: "#4f46e5" }} /> Active Subject</label>
 
         <select
           value={activeSubject}
@@ -3332,7 +4562,7 @@ useEffect(() => {
           ))}
         </select>
 
-        <label>📚 Select Study Material</label>
+        <label><BookOpen size={14} style={{ verticalAlign: "-2px", marginRight: "6px", color: "#4f46e5" }} /> Select Study Material</label>
 
         <select value={selectedMaterial} onChange={handleMaterialChange}>
           <option value="">Select a PDF</option>
@@ -3348,6 +4578,43 @@ useEffect(() => {
             ))}
         </select>
 
+        {/* Phase 6: Configurable Question Count & Difficulty Level */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", margin: "14px 0" }}>
+          <div>
+            <label style={{ fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px", display: "block" }}>
+              Number of Questions
+            </label>
+            <select
+              value={quizQuestionCount}
+              onChange={(e) => setQuizQuestionCount(Number(e.target.value))}
+              style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", background: "white" }}
+            >
+              <option value={5}>5 Questions (Default)</option>
+              <option value={10}>10 Questions</option>
+              <option value={15}>15 Questions</option>
+              <option value={20}>20 Questions</option>
+              <option value={25}>25 Questions</option>
+              <option value={30}>30 Questions (Maximum)</option>
+            </select>
+          </div>
+
+          <div>
+            <label style={{ fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px", display: "block" }}>
+              Difficulty Level
+            </label>
+            <select
+              value={quizDifficulty}
+              onChange={(e) => setQuizDifficulty(e.target.value)}
+              style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", background: "white" }}
+            >
+              <option value="Mixed">Mixed (Balanced)</option>
+              <option value="Easy">Easy (Definitions & Terms)</option>
+              <option value="Medium">Medium (Working Principles)</option>
+              <option value="Hard">Hard (Analysis & Scenarios)</option>
+            </select>
+          </div>
+        </div>
+
         <button
           className="primary-button"
           onClick={generateQuiz}
@@ -3358,8 +4625,29 @@ useEffect(() => {
       </div>
 
       {activeSubject && (
-        <div className="active-subject-note" style={{ marginTop: "18px" }}>
-          🎯 Quiz subject: <strong>{activeSubject}</strong>
+        <div className="active-subject-note" style={{ marginTop: "18px", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" }}>
+          <span><Target size={14} style={{ verticalAlign: "-2px", marginRight: "5px", color: "#4f46e5" }} /> Quiz subject: <strong>{activeSubject}</strong></span>
+          <span style={{ padding: "2px 8px", borderRadius: "6px", background: "#e0e7ff", color: "#3730a3", fontSize: "11px", fontWeight: 700 }}>
+            {quizQuestionCount} Questions
+          </span>
+          <span style={{ padding: "2px 8px", borderRadius: "6px", background: "#f1f5f9", color: "#334155", fontSize: "11px", fontWeight: 700 }}>
+            Difficulty: {quizDifficulty}
+          </span>
+          {isRemedial && (
+            <span
+              style={{
+                padding: "3px 10px",
+                borderRadius: "999px",
+                background: "#fef3c7",
+                border: "1px solid #fde68a",
+                color: "#92400e",
+                fontWeight: 700,
+                fontSize: "12px",
+              }}
+            >
+              Remedial Mode Active (Targeting Past Mistakes)
+            </span>
+          )}
         </div>
       )}
 
@@ -3367,9 +4655,33 @@ useEffect(() => {
         <div className="quiz-container">
           {quiz.map((q) => (
             <div className="quiz-question" key={q.question_number}>
-              <h3>
-                Question {q.question_number}
-              </h3>
+              {q.capacity_note && (
+                <div style={{ padding: "8px 12px", background: "#fef3c7", border: "1px solid #fde68a", borderRadius: "8px", fontSize: "12px", color: "#92400e", marginBottom: "10px" }}>
+                  ℹ️ {q.capacity_note}
+                </div>
+              )}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px", flexWrap: "wrap", gap: "6px" }}>
+                <h3 style={{ margin: 0 }}>
+                  Question {q.question_number}
+                </h3>
+                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                  {q.topic && (
+                    <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 7px", borderRadius: "6px", background: "#f8fafc", color: "#334155", border: "1px solid #cbd5e1" }}>
+                      {q.topic}
+                    </span>
+                  )}
+                  {q.question_type && (
+                    <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 7px", borderRadius: "6px", background: "#f1f5f9", color: "#475569" }}>
+                      {q.question_type}
+                    </span>
+                  )}
+                  {q.difficulty && (
+                    <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 7px", borderRadius: "6px", background: "#e0e7ff", color: "#3730a3" }}>
+                      {q.difficulty}
+                    </span>
+                  )}
+                </div>
+              </div>
 
               <p>{q.question}</p>
 
@@ -3423,7 +4735,7 @@ useEffect(() => {
         !recommendations.length &&
         !weakConcepts.length && (
           <div className="page-card empty-performance">
-            <div className="large-empty-icon">📊</div>
+            <div className="large-empty-icon"><BarChart3 size={48} color="#94a3b8" /></div>
             <h2>Performance</h2>
             <p>Complete a quiz to see your personalized performance analysis.</p>
             <button
@@ -3438,7 +4750,7 @@ useEffect(() => {
       {performance && (
         <div className="page-card">
           <div className="page-title">
-            <span>📊</span>
+            <BarChart3 size={22} className="title-icon" />
             <div>
               <span className="section-label">YOUR ANALYTICS</span>
               <h2>Performance</h2>
@@ -3448,25 +4760,25 @@ useEffect(() => {
 
           <div className="performance-grid large-performance">
             <div className="performance-stat">
-              <span className="performance-icon">📝</span>
+              <span className="performance-icon"><FileText size={20} color="#4f46e5" /></span>
               <h3>{performance.total_questions}</h3>
               <p>Total Questions</p>
             </div>
 
             <div className="performance-stat success-stat">
-              <span className="performance-icon">✓</span>
+              <span className="performance-icon"><CheckCircle2 size={20} color="#16a34a" /></span>
               <h3>{performance.correct_answers}</h3>
               <p>Correct Answers</p>
             </div>
 
             <div className="performance-stat error-stat">
-              <span className="performance-icon">✕</span>
+              <span className="performance-icon"><XCircle size={20} color="#dc2626" /></span>
               <h3>{performance.incorrect_answers}</h3>
               <p>Incorrect Answers</p>
             </div>
 
             <div className="performance-stat score-stat">
-              <span className="performance-icon">⭐</span>
+              <span className="performance-icon"><Award size={20} color="#eab308" /></span>
               <h3>{performance.score_percentage}%</h3>
               <p>Score</p>
             </div>
@@ -3478,7 +4790,7 @@ useEffect(() => {
       {lastQuizResponses && lastQuizResponses.length > 0 && (
         <div className="page-card">
           <span className="section-label">LATEST QUIZ BREAKDOWN</span>
-          <h2>📝 Question-by-Question Review</h2>
+          <h2><CheckSquare size={20} style={{ verticalAlign: "-3px", marginRight: "8px", color: "#4f46e5" }} /> Question-by-Question Review</h2>
           <p style={{ color: "#64748b", fontSize: "14px" }}>
             Detailed breakdown of your submitted answers vs. correct answers.
           </p>
@@ -3526,7 +4838,7 @@ useEffect(() => {
                         color: "white",
                       }}
                     >
-                      {isCorrect ? "✓ Correct" : "✕ Incorrect"}
+                      {isCorrect ? "Correct" : "Incorrect"}
                     </span>
                   </div>
 
@@ -3563,6 +4875,27 @@ useEffect(() => {
                       </div>
                     )}
                   </div>
+
+                  {(() => {
+                    const exp = item.explanation || quiz.find((q) => q.question === item.question_text)?.explanation;
+                    if (!exp) return null;
+                    return (
+                      <div
+                        style={{
+                          marginTop: "10px",
+                          padding: "8px 12px",
+                          borderRadius: "8px",
+                          background: isCorrect ? "#ecfdf5" : "#fffbeb",
+                          border: isCorrect ? "1px dashed #86efac" : "1px dashed #fde68a",
+                          fontSize: "12.5px",
+                          color: "#334155",
+                          lineHeight: 1.5,
+                        }}
+                      >
+                        <strong>Explanation:</strong> {exp}
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}
@@ -3574,7 +4907,7 @@ useEffect(() => {
   <div className="page-card">
     <span className="section-label">QUIZ HISTORY</span>
 
-    <h2>📈 Previous Quiz Attempts</h2>
+    <h2><TrendingUp size={20} style={{ verticalAlign: "-3px", marginRight: "8px", color: "#4f46e5" }} /> Previous Quiz Attempts</h2>
 
     <div
       style={{
@@ -3603,7 +4936,19 @@ useEffect(() => {
             }}
           >
             <div>
-              <strong>{attempt.subject}</strong>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                <strong>{attempt.subject}</strong>
+                {attempt.difficulty && (
+                  <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 7px", borderRadius: "6px", background: "#e0e7ff", color: "#3730a3" }}>
+                    {attempt.difficulty}
+                  </span>
+                )}
+                {attempt.total_questions && (
+                  <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 7px", borderRadius: "6px", background: "#f1f5f9", color: "#475569" }}>
+                    {attempt.total_questions} Questions
+                  </span>
+                )}
+              </div>
 
               {attempt.material && (
                 <div
@@ -3613,7 +4958,7 @@ useEffect(() => {
                     marginTop: "5px",
                   }}
                 >
-                  📄 {attempt.material}
+                  {attempt.material}
                 </div>
               )}
 
@@ -3665,7 +5010,7 @@ useEffect(() => {
         <div className="page-card">
           <span className="section-label">SUBJECT ANALYTICS</span>
 
-          <h2>📚 Subject-wise Performance</h2>
+          <h2><BookOpen size={20} style={{ verticalAlign: "-3px", marginRight: "8px", color: "#4f46e5" }} /> Subject-wise Performance</h2>
 
           {(() => {
             const subjectData = {};
@@ -3789,7 +5134,7 @@ useEffect(() => {
         <div className="page-card">
           <span className="section-label">PERSONALIZED ANALYSIS</span>
 
-          <h2>⚠️ Subject Strength Analysis</h2>
+          <h2><AlertTriangle size={20} style={{ verticalAlign: "-3px", marginRight: "8px", color: "#f59e0b" }} /> Subject Strength Analysis</h2>
 
           {(() => {
             const subjectData = {};
@@ -3951,7 +5296,7 @@ useEffect(() => {
             PERSONALIZED SUPPORT
           </span>
 
-          <h2>🎯 Personalized Recommendations</h2>
+          <h2><Target size={20} style={{ verticalAlign: "-3px", marginRight: "8px", color: "#4f46e5" }} /> Targeted Recommendations</h2>
 
           {(() => {
             const subjectData = {};
@@ -4000,7 +5345,7 @@ useEffect(() => {
 
                   if (item.average < 50) {
                     title = "Needs Immediate Attention";
-                    icon = "🔴";
+                    icon = "attention";
 
                     recommendation =
                       `Your average score in ${item.subject} is ` +
@@ -4010,7 +5355,7 @@ useEffect(() => {
                       `review your study material, and take another quiz.`;
                   } else if (item.average < 75) {
                     title = "Needs Improvement";
-                    icon = "🟡";
+                    icon = "warning";
 
                     recommendation =
                       `Your average score in ${item.subject} is ` +
@@ -4020,7 +5365,7 @@ useEffect(() => {
                       `revise the concepts where you made mistakes.`;
                   } else {
                     title = "Doing Well";
-                    icon = "🟢";
+                    icon = "good";
 
                     recommendation =
                       `Your average score in ${item.subject} is ` +
@@ -4055,7 +5400,7 @@ useEffect(() => {
                               margin: 0,
                             }}
                           >
-                            {icon} {item.subject}
+                            <span style={{ display: "inline-block", width: "10px", height: "10px", borderRadius: "50%", background: icon === "attention" ? "#ef4444" : icon === "warning" ? "#f59e0b" : "#10b981", marginRight: "8px" }}></span>{item.subject}
                           </h3>
 
                           <div
@@ -4105,7 +5450,7 @@ useEffect(() => {
   <div className="page-card">
     <span className="section-label">PROGRESS TRACKING</span>
 
-    <h2>📈 Performance Progress</h2>
+    <h2><TrendingUp size={20} style={{ verticalAlign: "-3px", marginRight: "8px", color: "#4f46e5" }} /> Performance Progress</h2>
 
     <div
       style={{
@@ -4206,7 +5551,7 @@ useEffect(() => {
       {weakTopics.length > 0 && (
         <div className="page-card">
           <span className="section-label">AREAS TO IMPROVE</span>
-          <h2>⚠️ Weak Topics</h2>
+          <h2><AlertTriangle size={20} style={{ verticalAlign: "-3px", marginRight: "8px", color: "#ef4444" }} /> Weak Topics</h2>
 
           <div className="weak-topics-list">
             {weakTopics.map((topic, index) => (
@@ -4226,20 +5571,121 @@ useEffect(() => {
 
       {recommendations.length > 0 && (
         <div className="page-card">
-          <span className="section-label">PERSONALIZED SUPPORT</span>
-          <h2>💡 Study Recommendations</h2>
+          <span className="section-label">AI PERSONALIZED ADVISOR</span>
+          <h2><Lightbulb size={20} style={{ verticalAlign: "-3px", marginRight: "8px", color: "#f59e0b" }} /> Study Recommendations</h2>
 
           <div className="recommendations-grid">
-            {recommendations.map((item, index) => (
-              <div className="recommendation-card" key={index}>
-                <h3>{item.topic}</h3>
-                <p>Score: {item.score_percentage}%</p>
-                <p>
-                  Priority: <strong>{item.priority}</strong>
-                </p>
-                <p>{item.recommendation}</p>
-              </div>
-            ))}
+            {recommendations.map((item, index) => {
+              const priorityColors = {
+                High: { bg: "#fee2e2", border: "#fca5a5", text: "#b91c1c" },
+                Medium: { bg: "#fef3c7", border: "#fde68a", text: "#92400e" },
+                Low: { bg: "#ecfdf5", border: "#a7f3d0", text: "#047857" },
+              };
+              const colors = priorityColors[item.priority] || priorityColors.Medium;
+
+              return (
+                <div
+                  className="recommendation-card"
+                  key={index}
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    justifyContent: "space-between",
+                    padding: "20px",
+                    borderRadius: "14px",
+                    border: `1px solid ${colors.border}`,
+                    background: "#ffffff",
+                    boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+                  }}
+                >
+                  <div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 800,
+                          padding: "3px 9px",
+                          borderRadius: "999px",
+                          background: colors.bg,
+                          color: colors.text,
+                          textTransform: "uppercase",
+                        }}
+                      >
+                        ● {item.priority || "Medium"} Priority
+                      </span>
+                      {item.estimated_study_time && (
+                        <span style={{ fontSize: "12px", color: "#64748b", fontWeight: 600 }}>
+                          ⏱️ {item.estimated_study_time}
+                        </span>
+                      )}
+                    </div>
+
+                    <h3 style={{ margin: "0 0 6px", fontSize: "16px", color: "#0f172a" }}>
+                      {item.title || item.topic}
+                    </h3>
+
+                    <div style={{ fontSize: "12px", fontWeight: 700, color: "#6366f1", marginBottom: "8px" }}>
+                      {item.subject} {item.topic && item.topic !== item.subject ? `• ${item.topic}` : ""}
+                    </div>
+
+                    <p style={{ fontSize: "13px", lineHeight: "1.5", color: "#334155", margin: "0 0 10px" }}>
+                      {item.explanation || item.recommendation}
+                    </p>
+
+                    {item.reason && (
+                      <div
+                        style={{
+                          fontSize: "12px",
+                          color: "#475569",
+                          background: "#f8fafc",
+                          padding: "8px 10px",
+                          borderRadius: "8px",
+                          border: "1px solid #e2e8f0",
+                          marginBottom: "12px",
+                        }}
+                      >
+                        <strong>Why:</strong> {item.reason}
+                      </div>
+                    )}
+                  </div>
+
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "10px", borderTop: "1px solid #f1f5f9", paddingTop: "12px" }}>
+                    <span style={{ fontSize: "12px", color: "#64748b" }}>
+                      Score: <strong>{item.score_percentage !== undefined ? `${item.score_percentage}%` : "N/A"}</strong>
+                    </span>
+
+                    {item.suggested_action && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (item.action_type === "remedial_quiz" || item.action_type === "practice_quiz") {
+                            setActiveSection("mistakes");
+                          } else if (item.action_type === "read_material") {
+                            setActiveSection("materials");
+                          } else if (item.action_type === "exam_prep") {
+                            setActiveSection("timetable");
+                          } else {
+                            setActiveSection("quiz");
+                          }
+                        }}
+                        style={{
+                          padding: "6px 12px",
+                          borderRadius: "8px",
+                          background: "#4f46e5",
+                          color: "white",
+                          border: "none",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {item.action_label || item.suggested_action} →
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -4247,7 +5693,7 @@ useEffect(() => {
       {weakConcepts.length > 0 && (
         <div className="page-card">
           <span className="section-label">FOCUS AREAS</span>
-          <h2>🎯 Specific Concepts to Revise</h2>
+          <h2><Target size={20} style={{ verticalAlign: "-3px", marginRight: "8px", color: "#4f46e5" }} /> Concepts for Revision</h2>
 
           <div className="weak-concepts-grid">
             {weakConcepts.map((item, index) => (
@@ -4258,7 +5704,7 @@ useEffect(() => {
                 <p>
                   {item.question || "Question information unavailable."}
                 </p>
-                <strong>⚠️ {item.status}</strong>
+                <strong>{item.status}</strong>
               </div>
             ))}
           </div>
@@ -4274,7 +5720,7 @@ useEffect(() => {
   const renderHistory = () => (
     <div className="page-card">
       <div className="page-title">
-        <span>📖</span>
+        <History size={22} className="title-icon" />
         <div>
           <span className="section-label">YOUR ACTIVITY</span>
           <h2>Question History</h2>
@@ -4284,7 +5730,7 @@ useEffect(() => {
 
       {!chatHistory.length ? (
         <div className="empty-state large-empty">
-          <span>💬</span>
+          <MessageSquare size={36} color="#94a3b8" style={{ marginBottom: "8px" }} />
           <h3>No questions yet</h3>
           <p>Ask AI a question and your conversation will appear here.</p>
           <button
@@ -4311,16 +5757,16 @@ useEffect(() => {
 
               <div className="history-answer">
                 <div className="answer-heading">
-                  <span>🤖</span>
+                  <Bot size={18} style={{ color: "#4f46e5" }} />
                   <h3>AI Answer</h3>
                 </div>
                 <p>{chat.answer}</p>
               </div>
 
               {chat.subject && (
-                <small>🎯 Subject: {chat.subject}</small>
+                <small><Target size={12} style={{ verticalAlign: "-1px", marginRight: "3px" }} /> Subject: {chat.subject}</small>
               )}
-              {chat.material && <small>📄 {chat.material}</small>}
+              {chat.material && <small><FileText size={12} style={{ verticalAlign: "-1px", marginRight: "3px" }} /> {chat.material}</small>}
             </div>
           ))}
         </div>
@@ -4338,7 +5784,7 @@ useEffect(() => {
     return (
       <div className="page-card">
         <div className="page-title">
-          <span>❌</span>
+          <AlertTriangle size={22} className="title-icon" />
           <div>
             <span className="section-label">ERROR LOG & REMEDIATION</span>
             <h2>My Mistakes</h2>
@@ -4439,7 +5885,31 @@ useEffect(() => {
             )}
           </div>
 
-          <div style={{ textAlign: "right" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() => generateRemedialQuiz(mistakeSubjectFilter)}
+              disabled={remedialLoading || mistakes.length === 0}
+              style={{
+                background: "linear-gradient(135deg, #ef4444, #dc2626)",
+                boxShadow: "0 4px 12px rgba(220, 38, 38, 0.25)",
+                padding: "9px 18px",
+                fontSize: "13px",
+                fontWeight: 700,
+                borderRadius: "10px",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "8px",
+                cursor: mistakes.length === 0 ? "not-allowed" : "pointer",
+                opacity: mistakes.length === 0 ? 0.6 : 1,
+              }}
+              title={mistakes.length === 0 ? "No mistakes available to practice" : "Generate 5 new targeted questions based on past mistakes"}
+            >
+              <Flame size={16} color="#ef4444" />
+              {remedialLoading ? "Generating Remedial Quiz..." : "Practice Remedial Quiz"}
+            </button>
+
             <span
               style={{
                 fontSize: "13px",
@@ -4459,7 +5929,7 @@ useEffect(() => {
         {mistakeFrequentTopics && mistakeFrequentTopics.length > 0 && (
           <div style={{ marginBottom: "22px" }}>
             <span style={{ fontSize: "12px", fontWeight: 800, color: "#64748b", textTransform: "uppercase", display: "block", marginBottom: "8px" }}>
-              🔥 High-Frequency Mistake Topics
+              High-Frequency Mistake Topics
             </span>
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
               {mistakeFrequentTopics.map((item, idx) => (
@@ -4475,7 +5945,7 @@ useEffect(() => {
                     fontWeight: 700,
                   }}
                 >
-                  ⚠️ {item.topic} × {item.count}
+                  {item.topic} × {item.count}
                 </span>
               ))}
             </div>
@@ -4489,7 +5959,7 @@ useEffect(() => {
           </div>
         ) : mistakes.length === 0 ? (
           <div className="empty-state large-empty" style={{ border: "1px dashed #cbd5e1", borderRadius: "14px", padding: "40px" }}>
-            <span style={{ fontSize: "36px", display: "block", marginBottom: "10px" }}>🎉</span>
+            <div style={{ marginBottom: "10px", color: "#10b981" }}><Award size={48} /></div>
             <h3>No mistakes found!</h3>
             <p style={{ maxWidth: "420px", margin: "6px auto 16px" }}>
               {mistakeSubjectFilter || mistakeTopicFilter
@@ -4562,7 +6032,7 @@ useEffect(() => {
                       color: "white",
                     }}
                   >
-                    ✕ Incorrect
+                    Incorrect
                   </span>
                 </div>
 
@@ -4576,7 +6046,7 @@ useEffect(() => {
                     }}
                   >
                     <span style={{ color: "#991b1b", display: "block", fontSize: "11px", fontWeight: 700 }}>
-                      ❌ YOUR SELECTED ANSWER
+                      YOUR SELECTED ANSWER
                     </span>
                     <strong style={{ color: "#b91c1c", fontSize: "14px", display: "block", marginTop: "4px" }}>
                       {m.selected_answer || "(None)"}
@@ -4592,7 +6062,7 @@ useEffect(() => {
                     }}
                   >
                     <span style={{ color: "#166534", display: "block", fontSize: "11px", fontWeight: 700 }}>
-                      ✓ CORRECT ANSWER
+                      CORRECT ANSWER
                     </span>
                     <strong style={{ color: "#15803d", fontSize: "14px", display: "block", marginTop: "4px" }}>
                       {m.correct_answer}
@@ -4613,7 +6083,7 @@ useEffect(() => {
                     gap: "6px",
                   }}
                 >
-                  <span>💡</span>
+                  <Lightbulb size={18} style={{ color: "#f59e0b" }} />
                   <span>
                     <strong>Recommended Review:</strong> Revisit notes on <em>{m.topic || m.subject}</em> and test this concept again in the Quiz tab.
                   </span>
@@ -4640,7 +6110,7 @@ useEffect(() => {
         <header className="app-header">
           <div className="header-content">
             <div>
-              <h1>🎓 Agentic AI Student Assistant</h1>
+              <h1><GraduationCap size={28} style={{ verticalAlign: "-5px", marginRight: "10px", color: "#4f46e5" }} /> Student Academic Assistant</h1>
               <p>Personalized AI-powered learning assistant</p>
             </div>
           </div>
@@ -4671,7 +6141,7 @@ useEffect(() => {
         </div>
 
         <div className="mobile-user-badge">
-          👋 {student.name ? student.name.split(" ")[0] : "Student"}
+          {student.name ? student.name.split(" ")[0] : "Student"}
         </div>
       </header>
 
@@ -4706,7 +6176,7 @@ useEffect(() => {
         </div>
 
         <nav className="sidebar-menu">
-          <div className="sidebar-nav-group-title">MAIN NAVIGATION</div>
+          <div className="sidebar-nav-group-title">WORKSPACE</div>
 
           <button
             type="button"
@@ -4716,7 +6186,7 @@ useEffect(() => {
               setMobileSidebarOpen(false);
             }}
           >
-            <LayoutDashboard size={19} />
+            <LayoutDashboard size={18} />
             <span>Dashboard</span>
           </button>
 
@@ -4728,20 +6198,8 @@ useEffect(() => {
               setMobileSidebarOpen(false);
             }}
           >
-            <BookOpen size={19} />
+            <BookOpen size={18} />
             <span>Study Materials</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeSection === "ask-ai" ? "active" : ""}`}
-            onClick={() => {
-              setActiveSection("ask-ai");
-              setMobileSidebarOpen(false);
-            }}
-          >
-            <Bot size={19} />
-            <span>Ask AI</span>
           </button>
 
           <button
@@ -4752,8 +6210,22 @@ useEffect(() => {
               setMobileSidebarOpen(false);
             }}
           >
-            <FileSearch size={19} />
+            <FileSearch size={18} />
             <span>PYQ Analysis</span>
+          </button>
+
+          <div className="sidebar-nav-group-title">AI TUTORING & PRACTICE</div>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeSection === "ask-ai" ? "active" : ""}`}
+            onClick={() => {
+              setActiveSection("ask-ai");
+              setMobileSidebarOpen(false);
+            }}
+          >
+            <Bot size={18} />
+            <span>Ask AI</span>
           </button>
 
           <button
@@ -4764,20 +6236,8 @@ useEffect(() => {
               setMobileSidebarOpen(false);
             }}
           >
-            <CheckSquare size={19} />
+            <CheckSquare size={18} />
             <span>Quizzes</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeSection === "performance" ? "active" : ""}`}
-            onClick={() => {
-              setActiveSection("performance");
-              setMobileSidebarOpen(false);
-            }}
-          >
-            <BarChart3 size={19} />
-            <span>Performance</span>
           </button>
 
           <button
@@ -4788,8 +6248,22 @@ useEffect(() => {
               setMobileSidebarOpen(false);
             }}
           >
-            <AlertTriangle size={19} />
+            <AlertTriangle size={18} />
             <span>My Mistakes</span>
+          </button>
+
+          <div className="sidebar-nav-group-title">PLANNING & ANALYTICS</div>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeSection === "planner" ? "active" : ""}`}
+            onClick={() => {
+              setActiveSection("planner");
+              setMobileSidebarOpen(false);
+            }}
+          >
+            <Target size={18} />
+            <span>Daily Study Planner</span>
           </button>
 
           <button
@@ -4800,20 +6274,20 @@ useEffect(() => {
               setMobileSidebarOpen(false);
             }}
           >
-            <CalendarDays size={19} />
+            <CalendarDays size={18} />
             <span>Exam Timetable</span>
           </button>
 
           <button
             type="button"
-            className={`sidebar-nav-item ${activeSection === "planner" ? "active" : ""}`}
+            className={`sidebar-nav-item ${activeSection === "performance" ? "active" : ""}`}
             onClick={() => {
-              setActiveSection("planner");
+              setActiveSection("performance");
               setMobileSidebarOpen(false);
             }}
           >
-            <Target size={19} />
-            <span>Daily Study Planner</span>
+            <BarChart3 size={18} />
+            <span>Performance</span>
           </button>
 
           <button
@@ -4824,11 +6298,11 @@ useEffect(() => {
               setMobileSidebarOpen(false);
             }}
           >
-            <History size={19} />
+            <History size={18} />
             <span>Question History</span>
           </button>
 
-          <div className="sidebar-nav-group-title" style={{ marginTop: "16px" }}>ACCOUNT</div>
+          <div className="sidebar-nav-group-title">ACCOUNT</div>
 
           <button
             type="button"
@@ -4839,7 +6313,7 @@ useEffect(() => {
               setMobileSidebarOpen(false);
             }}
           >
-            <User size={19} />
+            <User size={18} />
             <span>Profile</span>
           </button>
 
@@ -4851,7 +6325,7 @@ useEffect(() => {
               handleLogout();
             }}
           >
-            <LogOut size={19} />
+            <LogOut size={18} />
             <span>Logout</span>
           </button>
         </nav>
@@ -4908,7 +6382,7 @@ useEffect(() => {
         </main>
 
         <footer className="app-footer">
-          <p>🎓 Agentic AI Student Assistant</p>
+          <p>Student Academic Assistant</p>
           <span>Learn smarter. Practice better. Improve continuously.</span>
         </footer>
       </div>
